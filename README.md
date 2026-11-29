@@ -14,9 +14,13 @@ Aucune installation : la fenêtre utilise `tkinter`, fourni avec Python.
 
 ## Utiliser
 
-1. **Ajouter Noeud / Nid / Nourriture**, puis cliquer dans la zone noire.
-2. **Ajouter Arête**, puis cliquer sur le nœud de départ et sur le nœud d'arrivée.
-3. **Lancer Simulation** s'active dès qu'il y a un nid et une nourriture.
+Le graphe vient d'un fichier JSON : par défaut `data/graphe_exemple.json`.
+Pour en charger un autre : `python main.py chemin/vers/graphe.json`.
+
+**Lancer Simulation** est actif si le graphe contient un nid et une nourriture.
+Les fourmis ne sont pas encore démarrées.
+
+> Les sections ci-dessous décrivent l'état au moment du portage depuis Java.
 
 ## Organisation
 

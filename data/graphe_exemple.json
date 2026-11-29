@@ -1,0 +1,121 @@
+{
+  "noeuds": [
+    {
+      "id": "00000000-0000-0000-0000-00000000000a",
+      "type_salle": "NID",
+      "nom_equipe": "Equipe 1",
+      "x": 150,
+      "y": 250,
+      "capteur_acide": false,
+      "taux_acide": 0.0,
+      "accessibilite": "O",
+      "capacite_max": 50,
+      "taux_occupation": 0.0,
+      "statut": "LIBRE"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000b",
+      "type_salle": "VIDE",
+      "x": 400,
+      "y": 120,
+      "capteur_acide": false,
+      "taux_acide": 0.0,
+      "accessibilite": "O",
+      "capacite_max": 50,
+      "taux_occupation": 0.0,
+      "statut": "LIBRE"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000c",
+      "type_salle": "VIDE",
+      "x": 400,
+      "y": 380,
+      "capteur_acide": true,
+      "taux_acide": 0.2,
+      "accessibilite": "O",
+      "capacite_max": 30,
+      "taux_occupation": 0.0,
+      "statut": "LIBRE"
+    },
+    {
+      "id": "00000000-0000-0000-0000-00000000000d",
+      "type_salle": "NOURRITURE",
+      "quantite": 100,
+      "x": 650,
+      "y": 250,
+      "capteur_acide": false,
+      "taux_acide": 0.0,
+      "accessibilite": "O",
+      "capacite_max": 50,
+      "taux_occupation": 0.0,
+      "statut": "LIBRE"
+    }
+  ],
+  "aretes": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "depart": "00000000-0000-0000-0000-00000000000a",
+      "arrive": "00000000-0000-0000-0000-00000000000b",
+      "taux_acide": 0.0,
+      "accessibilite": "O",
+      "capacite_max": 20,
+      "taux_occupation": 0.0,
+      "statut": "LIBRE",
+      "largeur": 1.0,
+      "longueur": 10.0,
+      "nb_pheromones": 0
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "depart": "00000000-0000-0000-0000-00000000000a",
+      "arrive": "00000000-0000-0000-0000-00000000000c",
+      "taux_acide": 0.0,
+      "accessibilite": "O",
+      "capacite_max": 20,
+      "taux_occupation": 0.0,
+      "statut": "LIBRE",
+      "largeur": 1.0,
+      "longueur": 10.0,
+      "nb_pheromones": 0
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "depart": "00000000-0000-0000-0000-00000000000b",
+      "arrive": "00000000-0000-0000-0000-00000000000d",
+      "taux_acide": 0.0,
+      "accessibilite": "O",
+      "capacite_max": 20,
+      "taux_occupation": 0.0,
+      "statut": "LIBRE",
+      "largeur": 1.0,
+      "longueur": 10.0,
+      "nb_pheromones": 0
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "depart": "00000000-0000-0000-0000-00000000000c",
+      "arrive": "00000000-0000-0000-0000-00000000000d",
+      "taux_acide": 0.1,
+      "accessibilite": "O",
+      "capacite_max": 10,
+      "taux_occupation": 0.0,
+      "statut": "LIBRE",
+      "largeur": 0.5,
+      "longueur": 15.0,
+      "nb_pheromones": 0
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000005",
+      "depart": "00000000-0000-0000-0000-00000000000d",
+      "arrive": "00000000-0000-0000-0000-00000000000a",
+      "taux_acide": 0.0,
+      "accessibilite": "O",
+      "capacite_max": 20,
+      "taux_occupation": 0.0,
+      "statut": "LIBRE",
+      "largeur": 1.0,
+      "longueur": 20.0,
+      "nb_pheromones": 0
+    }
+  ]
+}

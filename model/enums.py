@@ -14,9 +14,10 @@ class Statut(Enum):
     BLOQUE = auto()
 
 
-class TypeFourmis(Enum):
+class TypeFourmi(Enum):
     GUERRIERE = auto()
     EXPLORATRICE = auto()
+    POMPIER = auto()
 
 
 class TypeSalle(Enum):
