@@ -16,6 +16,7 @@ class Arete(Racine):
         longueur=10.0,
         nb_pheromones=0,
         identifiant=None,
+        
     ):
         super().__init__(
             taux_acide,

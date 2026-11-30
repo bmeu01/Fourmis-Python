@@ -1,5 +1,6 @@
 import random
 
+from model.enums import TypeFourmi
 from model.arete import Arete
 from model.noeud import Noeud
 
@@ -10,31 +11,62 @@ class Fourmis:
         self.id_fourmis = id_fourmis
         self.a_nourriture = False
         self.position = position  # un Noeud ou une Arete
+        self.est_vivante = True
+        self.neud_origine = None
+        if type_fourmi == TypeFourmi.GUERRIERE : 
+            self.resistance_acide = 0.9
+            self.taille = 2
+        if type_fourmi == TypeFourmi.POMPIER : 
+            self.resistance = 10
+            self.taille = 3
+        elif type_fourmi == TypeFourmi.EXPLORATRICE : 
+            self.resistance_acide = 0.7
+            self.taille = 1
+
        
 
     def changer_position_hasard(self):
         
-        #si la fourmis est sur un neud ca regarde dans la liste des aretes du neud actuel
-        if isinstance(self.position, Noeud):
-            aretes_disponibles =[]
-            for arete in self.position.aretes :
-                if arete.estAccessible(self) :
-                    aretes_disponibles.append(arete.position)
-            if aretes_disponibles :
-                self.position = random.choice(aretes_disponibles)
-            
-            # Sur un noeud : on prend une de ses arêtes au hasard
-            if self.position.aretes:
-                self.position = random.choice(self.position.aretes)
+        if self.VerifierRespirabilite(self.position) :
 
-        elif isinstance(self.position, Arete):
-            # À CORRIGER : peut revenir au départ, alors que le graphe est orienté
-            extremites = [
-                noeud
-                for noeud in (self.position.depart, self.position.arrive)
-                if noeud is not None
-            ]
-            if extremites:
-                self.position = random.choice(extremites)
+            if isinstance(self.position, Noeud) :
+                aretes_disponibles =[]
+                for arete in self.position.aretes :
+                    if arete.estAccessible(self) :
+                        aretes_disponibles.append(arete)
+                if aretes_disponibles :
+                    self.neud_origine = self.position
+                    self.position = random.choice(aretes_disponibles)
+                
+            elif isinstance(self.position, Arete):
 
-        return self.position
+                #test pour savoir dans quel direction la fourmi doit aller
+                if self.neud_origine != self.position.depart : 
+                    destination = self.position.depart
+                if self.neud_origine == self.position.depart :
+                    destination = self.position.arrive
+
+                #avancer vers le neud suivant 
+                if destination.estAccessible(self) :
+                    self.position = destination
+                
+                #retour en arriere si l'arete est en double sens 
+                else :
+                    if  self.position in destination.aretes :
+                        self.position = self.neud_origine
+
+                #si la fourmis ne peut ni avancer ni retour en arriere elle attend 
+    
+    
+    def VerifierRespirabilite(self, racine) :
+        if self.est_vivante == True :
+            if racine.taux_acide > self.resistance_acide : 
+                self.est_vivante = False
+                return False
+            else :
+                return True
+        else :
+            return False
+
+        
+#on s'arrange pour qu'il y'ai jamais de sens unique puis neud inacessible et si acide elle attend dans l'arete et si le taux d'acide monte au dessus de 60% elle meurt et si c'est juste encombré alors elle attend que ca se desengorge puis y va
