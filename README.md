@@ -11,11 +11,13 @@ python main.py
 
 Sous Linux, utilisez au besoin `/usr/bin/python3 main.py`.
 
-Pour ouvrir un autre graphe :
+Le graphe par défaut contient 54 noeuds. Pour ouvrir le petit exemple :
 
 ```bash
-python main.py chemin/vers/graphe.json
+python main.py data/graphe_exemple.json
 ```
+
+La même commande ouvre n'importe quel autre fichier JSON.
 
 ## Utiliser
 
@@ -33,12 +35,24 @@ pour la limiter au sens du départ vers l'arrivée.
 La simulation demande au moins un nid et une nourriture. Pour modifier le graphe
 pendant qu'elle tourne, cliquez d'abord sur **Arrêter Simulation**.
 
+## Les phéromones
+
+| Type | Posée par une fourmi qui | Suivie par une fourmi qui | Couleur |
+|---|---|---|---|
+| Déplacement | cherche de la nourriture | rentre sans retrouver son chemin | turquoise |
+| Nourriture | rentre au nid avec de la nourriture | cherche de la nourriture | violet |
+
+Une fourmi chargée remonte son propre chemin jusqu'au nid. Les autres prennent le
+plus souvent la trace la plus forte. Une fois sur dix elles choisissent au hasard.
+Chaque trace perd la moitié de sa force en 10 secondes.
+
 ## Les fichiers
 
 ```
 main.py                           ouvre la fenêtre
 test_chargement.py                teste la lecture du JSON
-data/graphe_exemple.json          le graphe de départ
+data/graphe_grand.json            le graphe ouvert par défaut
+data/graphe_exemple.json          un petit graphe utilisé par le test
 model/                            les noeuds, les arêtes et les fourmis
 simulation/moteur_simulation.py   fait avancer les fourmis
 ui/graphe_view.py                 la fenêtre et la modification du graphe
@@ -54,5 +68,5 @@ python test_chargement.py
 ## Les limites
 
 Les ajouts faits dans la fenêtre ne sont pas sauvegardés.
-Les fourmis choisissent leur chemin au hasard. Elles ne suivent pas encore de phéromones.
+Toutes les équipes partagent les mêmes phéromones.
 Une fourmi reste bloquée sur un noeud sans arête de sortie.

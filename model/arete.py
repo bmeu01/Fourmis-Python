@@ -1,4 +1,5 @@
-from model.enums import Statut
+from model.enums import Statut, TypePheromone
+from model.pheromone import Pheromone
 from model.racine import Racine
 
 
@@ -14,7 +15,6 @@ class Arete(Racine):
         statut=Statut.LIBRE,
         largeur=1.0,
         longueur=10.0,
-        nb_pheromones=0,
         identifiant=None,
         double_sens=True,
     ):
@@ -35,25 +35,18 @@ class Arete(Racine):
 
         self.largeur = largeur
         self.longueur = longueur
-        self.nb_pheromones = nb_pheromones
+        # Une trace de chaque type, vide au départ
+        self.pheromones = {type_: Pheromone(type_) for type_ in TypePheromone}
         self.depart = depart
         self.arrive = arrive
         # False : on ne peut aller que du départ vers l'arrivée
         self.double_sens = double_sens
 
-    # @property : s'utilise comme un attribut (arete.nb_pheromones),
-    # mais passe par ces deux méthodes
-    @property
-    def nb_pheromones(self):
-        return self._nb_pheromones
+    def ajouter_pheromone(self, type_pheromone, quantite=1.0):
+        self.pheromones[type_pheromone].ajouter(quantite)
 
-    @nb_pheromones.setter
-    def nb_pheromones(self, valeur):
-        # Le nombre de phéromones n'est jamais négatif
-        self._nb_pheromones = max(0, valeur)
-
-    def ajouter_pheromones(self, quantite):
-        self.nb_pheromones += quantite
+    def quantite_pheromone(self, type_pheromone):
+        return self.pheromones[type_pheromone].quantite
 
     # Renvoie le noeud à l'autre bout de l'arête
     def get_autre_noeud(self, noeud):

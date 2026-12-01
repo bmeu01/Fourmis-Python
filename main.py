@@ -1,7 +1,7 @@
 """Point d'entrée de la simulation de fourmilière.
 
-Lancer avec le graphe d'exemple : python main.py
-Lancer avec un autre graphe :     python main.py chemin/vers/graphe.json
+Lancer avec le grand graphe :  python main.py
+Lancer avec un autre graphe :  python main.py chemin/vers/graphe.json
 """
 
 import sys
@@ -13,7 +13,7 @@ from model.enums import GameState
 from ui.graphe_view import GrapheView
 
 # Chemin calculé à partir de ce fichier : fonctionne depuis n'importe quel dossier
-GRAPHE_PAR_DEFAUT = Path(__file__).parent / "data" / "graphe_exemple.json"
+GRAPHE_PAR_DEFAUT = Path(__file__).parent / "data" / "graphe_grand.json"
 
 
 def main():
@@ -24,7 +24,7 @@ def main():
 
     fenetre = tk.Tk()
     fenetre.title("Simulation Fourmilière")
-    fenetre.geometry("900x600")
+    fenetre.geometry("1280x800")
 
     vue = GrapheView(fenetre, graph, positions, state)
     vue.pack(fill=tk.BOTH, expand=True)

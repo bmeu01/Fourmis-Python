@@ -63,8 +63,7 @@
       "statut": "LIBRE",
       "double_sens": true,
       "largeur": 1.0,
-      "longueur": 10.0,
-      "nb_pheromones": 0
+      "longueur": 10.0
     },
     {
       "id": "00000000-0000-0000-0000-000000000002",
@@ -77,8 +76,7 @@
       "statut": "LIBRE",
       "double_sens": true,
       "largeur": 1.0,
-      "longueur": 10.0,
-      "nb_pheromones": 0
+      "longueur": 10.0
     },
     {
       "id": "00000000-0000-0000-0000-000000000003",
@@ -91,8 +89,7 @@
       "statut": "LIBRE",
       "double_sens": true,
       "largeur": 1.0,
-      "longueur": 10.0,
-      "nb_pheromones": 0
+      "longueur": 10.0
     },
     {
       "id": "00000000-0000-0000-0000-000000000004",
@@ -105,8 +102,7 @@
       "statut": "LIBRE",
       "double_sens": true,
       "largeur": 0.5,
-      "longueur": 15.0,
-      "nb_pheromones": 0
+      "longueur": 15.0
     },
     {
       "id": "00000000-0000-0000-0000-000000000005",
@@ -119,8 +115,7 @@
       "statut": "LIBRE",
       "double_sens": true,
       "largeur": 1.0,
-      "longueur": 20.0,
-      "nb_pheromones": 0
+      "longueur": 20.0
     }
   ]
 }

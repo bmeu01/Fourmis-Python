@@ -3,6 +3,7 @@ from uuid import uuid4
 from model.arete import Arete
 from model.enums import GameState, TypeFourmi
 from model.fourmis import Fourmis
+from model.nourriture import Nourriture
 
 
 DELAI_ENTRE_DEPARTS = 0.2  # secondes entre deux fourmis qui quittent le même nid
@@ -15,10 +16,14 @@ class MoteurSimulation:
         self.graph = graph
         self.state = state
         self.fourmis_par_nid = fourmis_par_nid
+        self.stocks = {}  # {nourriture: quantité au lancement}
         self.vitesse = 0.2  # temps en seconde que met une fourmis à traverser une unité (un tick) de longueur
 
     def start_sim(self):
         self.state = GameState.SIMULATION
+        self.stocks = {
+            n: n.quantite for n in self.graph.noeuds if isinstance(n, Nourriture)
+        }
         # Faire apparaître les fourmis dans leur nid
         # Leur donner la bonne équipe / couleur
         # Les faire bouger et explorer (chance de dévier ou de rester sur le chemin)
@@ -46,6 +51,10 @@ class MoteurSimulation:
     # Fait avancer la simulation de "duree" secondes. L'interface l'appelle en
     # boucle : une boucle "while True" ici bloquerait la fenêtre.
     def tick(self, duree):
+        for arete in self.graph.aretes:
+            for pheromone in arete.pheromones.values():
+                pheromone.evaporer(duree)
+
         for fourmi in self.graph.fourmis:
             if not fourmi.est_vivante:
                 continue
@@ -62,10 +71,16 @@ class MoteurSimulation:
                     continue
 
             ancienne_position = fourmi.position
-            fourmi.changerPositionHasard()
+            fourmi.changerPosition()
             if fourmi.position is not ancienne_position:
                 fourmi.progression = 0.0
 
     def stop_sim(self):
         self.state = GameState.CONSTRUCTION
         self.graph.fourmis.clear()
+        # Tout revient comme avant le lancement
+        for arete in self.graph.aretes:
+            for pheromone in arete.pheromones.values():
+                pheromone.vider()
+        for nourriture, quantite in self.stocks.items():
+            nourriture.quantite = quantite

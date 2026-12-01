@@ -1,9 +1,13 @@
 import random
 import heapq
 
-from model.enums import TypeFourmi
+from model.enums import TypeFourmi, TypePheromone
 from model.arete import Arete
+from model.nid import Nid
 from model.noeud import Noeud
+from model.nourriture import Nourriture
+
+EXPLORATION = 0.1  # chance d'ignorer les phéromones
 
 
 class Fourmis:
@@ -18,6 +22,7 @@ class Fourmis:
         self.progression = 0.0  # avancée sur l'arête : 0 = départ, 1 = arrivée
         self.attente = 0.0  # secondes à patienter avant de se mettre en route
         self.memoire_dijkstra = []
+        self.chemin = []  # (noeud quitté, arête prise) depuis le nid
 
         if type_fourmi == TypeFourmi.GUERRIERE:
             self.resistance_acide = 0.9
@@ -28,6 +33,74 @@ class Fourmis:
         elif type_fourmi == TypeFourmi.EXPLORATRICE:
             self.resistance_acide = 0.7
             self.taille = 1
+
+    # Appelée par le moteur quand la fourmi doit changer de position
+    def changerPosition(self):
+        if isinstance(self.position, Noeud):
+            if self.est_vivante and self.VerifierRespirabilite(self.position):
+                self.agirSurNoeud()
+                self.changerPositionFeromone(self.position.aretes)
+        else:
+            self.changerPositionHasard()  # au bout d'une arête : rejoindre le noeud
+
+    # Prendre la nourriture ou la déposer au nid
+    def agirSurNoeud(self):
+        noeud = self.position
+        if isinstance(noeud, Nourriture) and noeud.quantite > 0 and not self.a_nourriture:
+            noeud.quantite -= 1
+            self.a_nourriture = True
+            self.neud_origine = None  # le demi-tour redevient possible
+        elif isinstance(noeud, Nid):
+            if self.a_nourriture:
+                self.neud_origine = None
+            self.a_nourriture = False
+            self.chemin.clear()
+
+        # Oublier les boucles : on coupe le chemin au premier passage par ce noeud
+        for i, (ancien, _) in enumerate(self.chemin):
+            if ancien is noeud:
+                del self.chemin[i:]
+                break
+
+    def changerPositionFeromone(self, aretes: list[Arete]):
+        # Regarder feromone et prendre le chemin
+        if self.est_vivante:
+            if self.VerifierRespirabilite(self.position):
+                aretes = [a for a in aretes if a.estAccessible(self)]
+                if not aretes:
+                    return
+
+                # Quelle trace suivre et quelle trace laisser
+                if self.a_nourriture:
+                    suivie = TypePheromone.DEPLACEMENT
+                    laissee = TypePheromone.NOURRITURE
+                else:
+                    suivie = TypePheromone.NOURRITURE
+                    laissee = TypePheromone.DEPLACEMENT
+
+                if self.a_nourriture and self.chemin and self.chemin[-1][1] in aretes:
+                    # Retour au nid : on remonte son propre chemin
+                    destination = self.chemin.pop()[1]
+                else:
+                    # Pas de demi-tour, sauf dans un cul-de-sac
+                    choix = [
+                        a
+                        for a in aretes
+                        if a.get_autre_noeud(self.position) is not self.neud_origine
+                    ] or aretes
+                    # Le plus souvent on garde les traces les plus fortes
+                    if random.random() >= EXPLORATION:
+                        meilleure = max(a.quantite_pheromone(suivie) for a in choix)
+                        choix = [
+                            a for a in choix if a.quantite_pheromone(suivie) == meilleure
+                        ]
+                    destination = random.choice(choix)
+                    if not self.a_nourriture:
+                        self.chemin.append((self.position, destination))
+
+                destination.ajouter_pheromone(laissee)
+                self.neud_origine = self.position
+                self.position = destination
 
     def changerPositionHasard(self):
         if self.est_vivante:

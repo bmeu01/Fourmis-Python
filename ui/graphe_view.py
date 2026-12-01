@@ -3,7 +3,7 @@ import time
 import tkinter as tk
 
 from model.arete import Arete
-from model.enums import GameState
+from model.enums import GameState, TypePheromone
 from model.nid import Nid
 from model.noeud import Noeud
 from model.nourriture import Nourriture
@@ -18,6 +18,14 @@ OR = "#FFD700"
 VERT = "#32CD32"
 VERT_FONCE = "#006400"
 GRIS_CLAIR = "#D3D3D3"
+
+# Chaque type de phéromone : (couleur, côté de l'arête où sa trace est dessinée)
+TRACES = {
+    TypePheromone.DEPLACEMENT: ("#00CED1", -1),
+    TypePheromone.NOURRITURE: ("#BA55D3", 1),
+}
+ECART_TRACE = 4  # distance entre une trace et le milieu de l'arête
+QUANTITE_TRACE_MAX = 30  # au-delà, le trait ne s'épaissit plus
 
 INTERVALLE_MS = 30  # pause entre deux images de l'animation
 DUREE_IMAGE_MAX = 0.1  # en secondes : évite un grand saut si la fenêtre s'est figée
@@ -62,6 +70,7 @@ class GrapheView(tk.Frame):
         self.compteur_images = 0
         self.instant_precedent = 0.0  # heure de la dernière image
         self.noeud_depart = None  # premier noeud choisi pour une nouvelle arête
+        self.traces = {}  # {(arete, type de phéromone): ligne dans le canvas}
 
         self.mode = tk.StringVar(value="arete")
         self.double_sens = tk.BooleanVar(value=True)
@@ -126,6 +135,7 @@ class GrapheView(tk.Frame):
 
     def _afficher_graphe(self):
         self.zone_dessin.delete("graphe")
+        self.traces.clear()
 
         # Les arêtes d'abord : les cercles dessinés ensuite passent par-dessus
         for arete in self.graph.aretes:
@@ -152,6 +162,21 @@ class GrapheView(tk.Frame):
                 width=2,
                 arrow=tk.LAST,
                 arrowshape=(14, 16, 6),
+                tags="graphe",
+            )
+
+        # Les traces de phéromones longent l'arête, cachées tant qu'elles sont vides
+        angle = math.atan2(y2 - y1, x2 - x1)
+        for type_pheromone, (couleur, cote) in TRACES.items():
+            dx = -cote * ECART_TRACE * math.sin(angle)
+            dy = cote * ECART_TRACE * math.cos(angle)
+            self.traces[arete, type_pheromone] = self.zone_dessin.create_line(
+                x1 + dx,
+                y1 + dy,
+                x2 + dx,
+                y2 + dy,
+                fill=couleur,
+                state=tk.HIDDEN,
                 tags="graphe",
             )
 
@@ -331,6 +356,7 @@ class GrapheView(tk.Frame):
         self.angles.clear()
         for controle in self.controles_edition:
             controle.config(state=tk.NORMAL)
+        self._afficher_graphe()  # les traces de phéromones disparaissent
         self._actualiser_etat()
 
     # Une image de l'animation, puis se reprogramme avec "after"
@@ -340,6 +366,7 @@ class GrapheView(tk.Frame):
         self.moteur.tick(min(maintenant - self.instant_precedent, DUREE_IMAGE_MAX))
         self.instant_precedent = maintenant
         self.compteur_images += 1
+        self._dessiner_pheromones()
         self._dessiner_fourmis()
 
         if any(fourmi.est_vivante for fourmi in self.graph.fourmis):
@@ -347,6 +374,16 @@ class GrapheView(tk.Frame):
         else:
             self.prochaine_image = None
             self.texte_info.config(text="Simulation terminée : plus de fourmis vivantes")
+
+    # Plus une trace est forte, plus son trait est épais
+    def _dessiner_pheromones(self):
+        for (arete, type_pheromone), ligne in self.traces.items():
+            quantite = min(arete.quantite_pheromone(type_pheromone), QUANTITE_TRACE_MAX)
+            self.zone_dessin.itemconfig(
+                ligne,
+                state=tk.NORMAL if quantite > 0 else tk.HIDDEN,
+                width=1 + quantite / 6,
+            )
 
     def _dessiner_fourmis(self):
         for numero, fourmi in enumerate(self.graph.fourmis):

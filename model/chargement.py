@@ -61,7 +61,6 @@ def charger_json(chemin):
             statut=Statut[d["statut"]],
             largeur=d["largeur"],
             longueur=d["longueur"],
-            nb_pheromones=d["nb_pheromones"],
             identifiant=UUID(d["id"]),
             # Absent du fichier : l'arête est à double sens
             double_sens=d.get("double_sens", True),

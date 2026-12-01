@@ -20,6 +20,11 @@ class TypeFourmi(Enum):
     POMPIER = auto()
 
 
+class TypePheromone(Enum):
+    DEPLACEMENT = auto()  # posée par une fourmi qui cherche de la nourriture
+    NOURRITURE = auto()  # posée par une fourmi qui en rapporte au nid
+
+
 class TypeSalle(Enum):
     VIDE = auto()
     NID = auto()
