@@ -15,6 +15,8 @@ class Fourmis:
         self.est_vivante = True
         self.neud_origine = None
         self.traverse_fini = True
+        self.progression = 0.0  # avancée sur l'arête : 0 = départ, 1 = arrivée
+        self.attente = 0.0  # secondes à patienter avant de se mettre en route
         self.memoire_dijkstra = []
 
         if type_fourmi == TypeFourmi.GUERRIERE:

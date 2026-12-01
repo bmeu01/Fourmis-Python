@@ -1,16 +1,21 @@
 from uuid import uuid4
 
+from model.arete import Arete
 from model.enums import GameState, TypeFourmi
 from model.fourmis import Fourmis
+
+
+DELAI_ENTRE_DEPARTS = 0.2  # secondes entre deux fourmis qui quittent le même nid
 
 
 class MoteurSimulation:
     """Déplacements, phéromones, logique par tick."""
 
-    def __init__(self, graph, state):
+    def __init__(self, graph, state, fourmis_par_nid=5):
         self.graph = graph
         self.state = state
-        self.vitesse = 1  # temps en seconde que met une fourmis à traverser une unité (un tick) de longueur
+        self.fourmis_par_nid = fourmis_par_nid
+        self.vitesse = 0.2  # temps en seconde que met une fourmis à traverser une unité (un tick) de longueur
 
     def start_sim(self):
         self.state = GameState.SIMULATION
@@ -27,8 +32,10 @@ class MoteurSimulation:
 
     # Fait apparaître les fourmis à la position du nid
     def spawn_ants(self, nid):
-        for _ in range(5):
+        for numero in range(self.fourmis_par_nid):
             fourmi = Fourmis(TypeFourmi.EXPLORATRICE, uuid4(), nid)
+            # Les départs sont échelonnés pour que les fourmis ne se superposent pas
+            fourmi.attente = numero * DELAI_ENTRE_DEPARTS
             self.graph.ajouter_fourmi(fourmi)
 
     def modifierVitesseSimulation(self):
@@ -36,13 +43,29 @@ class MoteurSimulation:
         vitesse = self.vitesse * coeficient_vitesse
         return vitesse
 
-    def ticker(self, graphe):
-        while True:  # modifier pour que simulation tourne tant que ya de la bouffe et que ya des fourmis vivantes
-            temps_attente = self.modifierVitesseSimulation(self)
+    # Fait avancer la simulation de "duree" secondes. L'interface l'appelle en
+    # boucle : une boucle "while True" ici bloquerait la fenêtre.
+    def tick(self, duree):
+        for fourmi in self.graph.fourmis:
+            if not fourmi.est_vivante:
+                continue
 
-            for fourmi in graphe.fourmis:
-                fourmi.changerPositionHasard()
-            # atttendre temps_attente
+            if fourmi.attente > 0:
+                fourmi.attente -= duree
+                continue
+
+            # Sur une arête, la fourmi avance avant de pouvoir changer de position
+            if isinstance(fourmi.position, Arete):
+                temps_traversee = fourmi.position.longueur * self.modifierVitesseSimulation()
+                fourmi.progression = min(1.0, fourmi.progression + duree / temps_traversee)
+                if fourmi.progression < 1.0:
+                    continue
+
+            ancienne_position = fourmi.position
+            fourmi.changerPositionHasard()
+            if fourmi.position is not ancienne_position:
+                fourmi.progression = 0.0
 
     def stop_sim(self):
         self.state = GameState.CONSTRUCTION
+        self.graph.fourmis.clear()

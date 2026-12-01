@@ -63,8 +63,10 @@ def charger_json(chemin):
             longueur=d["longueur"],
             nb_pheromones=d["nb_pheromones"],
             identifiant=UUID(d["id"]),
+            # Absent du fichier : l'arête est à double sens
+            double_sens=d.get("double_sens", True),
         )
-        # Range l'arête dans le graphe et dans son noeud de départ
+        # Range l'arête dans le graphe et dans les noeuds d'où on peut l'emprunter
         graph.ajouter_arete(arete)
 
     return graph, positions

@@ -26,7 +26,7 @@ graph, positions = charger_json(FICHIER)
 
 print("Graphe chargé :")
 for noeud in graph.noeuds:
-    destinations = ", ".join(nom(arete.arrive) for arete in noeud.aretes)
+    destinations = ", ".join(nom(a.get_autre_noeud(noeud)) for a in noeud.aretes)
     print(f"  {nom(noeud)} {positions[noeud]} -> {destinations}")
 print()
 
@@ -34,7 +34,7 @@ resultats = [
     verifier("nombre de noeuds", len(graph.noeuds), 4),
     verifier("nombre d'arêtes", len(graph.aretes), 5),
     verifier("nombre de nids", len(graph.nids), 1),
-    verifier("chemins qui partent du nid", len(graph.nids[0].aretes), 2),
+    verifier("chemins qui partent du nid", len(graph.nids[0].aretes), 3),
     verifier(
         "les arêtes pointent vers les noeuds du graphe",
         all(a.depart in graph.noeuds and a.arrive in graph.noeuds for a in graph.aretes),

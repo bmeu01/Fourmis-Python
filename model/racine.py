@@ -14,6 +14,7 @@ class Racine:
         accessibilite,
         capacite_max,
         taux_occupation,
+        statut,
         identifiant=None,
     ):
         # Un nouvel identifiant unique est créé si on n'en donne pas
@@ -22,6 +23,7 @@ class Racine:
         self.accessibilite = accessibilite
         self.capacite_max = capacite_max
         self.taux_occupation = taux_occupation
+        self.statut = statut
 
     def estAccessible(self, fourmi):
         """

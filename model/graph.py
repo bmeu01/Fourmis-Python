@@ -22,8 +22,22 @@ class Graph:
     def ajouter_arete(self, arete):
         if arete is not None and arete not in self.aretes:
             self.aretes.append(arete)
-            # Graphe orienté : seul le noeud de départ connaît l'arête
+            # Un noeud ne connaît que les arêtes par lesquelles on peut le quitter
             arete.depart.aretes.append(arete)
+            if arete.double_sens:
+                arete.arrive.aretes.append(arete)
+
+    # Renvoie l'arête qui relie les deux noeuds, quel que soit son sens, ou None
+    def arete_entre(self, noeud_a, noeud_b):
+        for arete in self.aretes:
+            if {arete.depart, arete.arrive} == {noeud_a, noeud_b}:
+                return arete
+        return None
+
+    def rendre_double_sens(self, arete):
+        if not arete.double_sens:
+            arete.double_sens = True
+            arete.arrive.aretes.append(arete)
 
     def ajouter_fourmi(self, fourmi):
         if fourmi is not None and fourmi not in self.fourmis:

@@ -16,7 +16,7 @@ class Arete(Racine):
         longueur=10.0,
         nb_pheromones=0,
         identifiant=None,
-        
+        double_sens=True,
     ):
         super().__init__(
             taux_acide,
@@ -29,13 +29,17 @@ class Arete(Racine):
 
         # À CORRIGER : ne refuse que si les DEUX noeuds manquent
         if depart is None and arrive is None:
-            raise ValueError("Les noeuds de départ et d'arrivée ne peuvent pas être None.")
+            raise ValueError(
+                "Les noeuds de départ et d'arrivée ne peuvent pas être None."
+            )
 
         self.largeur = largeur
         self.longueur = longueur
         self.nb_pheromones = nb_pheromones
         self.depart = depart
         self.arrive = arrive
+        # False : on ne peut aller que du départ vers l'arrivée
+        self.double_sens = double_sens
 
     # @property : s'utilise comme un attribut (arete.nb_pheromones),
     # mais passe par ces deux méthodes
@@ -51,7 +55,7 @@ class Arete(Racine):
     def ajouter_pheromones(self, quantite):
         self.nb_pheromones += quantite
 
-    # À REVOIR : parcourt l'arête dans les deux sens, alors que le graphe est orienté
+    # Renvoie le noeud à l'autre bout de l'arête
     def get_autre_noeud(self, noeud):
         if noeud is self.depart:
             return self.arrive

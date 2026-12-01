@@ -61,6 +61,7 @@
       "capacite_max": 20,
       "taux_occupation": 0.0,
       "statut": "LIBRE",
+      "double_sens": true,
       "largeur": 1.0,
       "longueur": 10.0,
       "nb_pheromones": 0
@@ -74,6 +75,7 @@
       "capacite_max": 20,
       "taux_occupation": 0.0,
       "statut": "LIBRE",
+      "double_sens": true,
       "largeur": 1.0,
       "longueur": 10.0,
       "nb_pheromones": 0
@@ -87,6 +89,7 @@
       "capacite_max": 20,
       "taux_occupation": 0.0,
       "statut": "LIBRE",
+      "double_sens": true,
       "largeur": 1.0,
       "longueur": 10.0,
       "nb_pheromones": 0
@@ -100,6 +103,7 @@
       "capacite_max": 10,
       "taux_occupation": 0.0,
       "statut": "LIBRE",
+      "double_sens": true,
       "largeur": 0.5,
       "longueur": 15.0,
       "nb_pheromones": 0
@@ -113,6 +117,7 @@
       "capacite_max": 20,
       "taux_occupation": 0.0,
       "statut": "LIBRE",
+      "double_sens": true,
       "largeur": 1.0,
       "longueur": 20.0,
       "nb_pheromones": 0

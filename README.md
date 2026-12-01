@@ -1,98 +1,58 @@
-# Simulation de fourmilière (version Python)
+# Une fourmilière simulée en Python
 
-Copie en Python du projet Java `einkaufcentrum`, au même stade d'avancement (29/11/2026).
+Ce projet dessine une fourmilière et fait marcher des fourmis dedans.
+Il suffit de Python 3 avec `tkinter`. Il n'y a rien d'autre à installer.
 
 ## Lancer
 
-Depuis ce dossier :
-
-```powershell
+```bash
 python main.py
 ```
 
-Aucune installation : la fenêtre utilise `tkinter`, fourni avec Python.
+Sous Linux, utilisez au besoin `/usr/bin/python3 main.py`.
+
+Pour ouvrir un autre graphe :
+
+```bash
+python main.py chemin/vers/graphe.json
+```
 
 ## Utiliser
 
-Le graphe vient d'un fichier JSON : par défaut `data/graphe_exemple.json`.
-Pour en charger un autre : `python main.py chemin/vers/graphe.json`.
+1. Choisissez **Salle**, **Nid** ou **Nourriture** puis cliquez dans le vide.
+2. Choisissez **Arête** puis cliquez sur le départ et sur l'arrivée.
+3. Réglez le nombre de fourmis par nid, de 1 à 100.
+4. Cliquez sur **Lancer Simulation**.
 
-**Lancer Simulation** est actif si le graphe contient un nid et une nourriture.
-Les fourmis ne sont pas encore démarrées.
+La case **Double sens** est cochée au départ. Décochez la pour créer une arête à
+sens unique. Une flèche montre alors le sens.
 
-> Les sections ci-dessous décrivent l'état au moment du portage depuis Java.
+Dans un fichier JSON une arête est à double sens. Ajoutez `"double_sens": false`
+pour la limiter au sens du départ vers l'arrivée.
 
-## Organisation
+La simulation demande au moins un nid et une nourriture. Pour modifier le graphe
+pendant qu'elle tourne, cliquez d'abord sur **Arrêter Simulation**.
 
-| Fichier Python | Fichier Java d'origine |
-|---|---|
-| `main.py` | `App.java` |
-| `model/enums.py` | `GameState`, `Statut`, `TypeFourmis`, `TypeSalle` |
-| `model/racine.py` | `Racine.java` |
-| `model/noeud.py` | `Noeud.java` |
-| `model/arete.py` | `Arete.java` |
-| `model/nid.py` | `Nid.java` |
-| `model/nourriture.py` | `Nourriture.java` |
-| `model/fourmis.py` | `Fourmis.java` |
-| `model/graph.py` | `Graph.java` |
-| `simulation/moteur_simulation.py` | `MoteurSimulation.java` |
-| `ui/graphe_view.py` | `GrapheView.java` |
+## Les fichiers
 
-Les fichiers `__init__.py` indiquent à Python que le dossier contient du code à importer.
+```
+main.py                           ouvre la fenêtre
+test_chargement.py                teste la lecture du JSON
+data/graphe_exemple.json          le graphe de départ
+model/                            les noeuds, les arêtes et les fourmis
+simulation/moteur_simulation.py   fait avancer les fourmis
+ui/graphe_view.py                 la fenêtre et la modification du graphe
+ui/sprite_fourmi.py               le dessin d'une fourmi
+```
 
-## Ce qui a été retiré ou simplifié
+## Tester
 
-- `pom.xml`, `module-info.java`, `run_maven_generic.sh`, les fichiers Eclipse, `target/` et
-  l'ancien README (installation de Java) : ils ne servent qu'à Java.
-- Les getters et setters simples : en Python, on écrit directement `noeud.aretes`.
-- Les doublons `getType` / `setType` de `Noeud` et le `super()` inutile de `Graph`.
-- Les doubles constructeurs : remplacés par des valeurs par défaut.
-- Les quatre fichiers d'`enum` : regroupés dans `enums.py`.
-- Dans l'interface, les quatre boutons de mode partagent la méthode `_choisir_mode`, et le message
-  est affiché sous les boutons.
+```bash
+python test_chargement.py
+```
 
-## Avancement
+## Les limites
 
-| Fonction | État |
-|---|---|
-| Fenêtre, boutons, dessin des nœuds et des arêtes | ✅ |
-| Classes de données | ✅ |
-| Ranger chaque arête dans son nœud de départ | ❌ `model/graph.py` |
-| Démarrer la simulation au clic | ❌ `ui/graphe_view.py` |
-| Remplir la liste des nids | ❌ `ui/graphe_view.py` et `model/graph.py` |
-| Créer la liste des fourmis | ❌ `model/graph.py` |
-| Créer les fourmis | 🟡 code écrit, bloqué par les trois lignes précédentes |
-| Tick et minuteur | ❌ |
-| Dessin des fourmis et sens des arêtes | ❌ |
-
-Les endroits à compléter sont marqués `TODO` dans le code.
-
-## Points à corriger (repris tels quels du Java)
-
-Ils sont marqués `À CORRIGER` ou `À REVOIR` dans le code.
-
-- `Fourmis.changer_position` : depuis une arête, la fourmi peut revenir au départ.
-- `Arete.get_autre_noeud` : parcourt une arête dans les deux sens.
-- `Arete.__init__` : n'est refusée que si les deux nœuds manquent.
-
-## Feuille de route
-
-1. **Édition du graphe et des entités**
-   - Choisir le type de nœud au placement (nid équipe 1, nid équipe 2, nourriture, salle vide).
-   - Ajouter les fourmis (nombre par équipe, apparition sur les nids, affichage).
-2. **Sauvegarde et chargement (JSON)**, avec le module `json` fourni avec Python
-   - Sauvegarder le graphe (nœuds, types, arêtes) à la fermeture ou avec un bouton.
-   - Charger au démarrage un terrain par défaut ou sauvegardé.
-3. **Moteur de simulation**
-   - Boucle de simulation (avec `after` de tkinter).
-   - Déplacer les fourmis de nœud en nœud par les arêtes.
-   - Choix du chemin : suivre les phéromones (X %) ou explorer au hasard (Y %) selon le rôle.
-   - Trois phéromones par équipe : vers le nid, vers la nourriture, plus de nourriture.
-   - Évaporation progressive des phéromones à chaque tour.
-   - Faim : perte d'énergie à chaque déplacement, mort à 0, ravitaillement si la fourmi porte de la
-     nourriture ou atteint son nid.
-   - Créer une fourmi quand le stock de nourriture du nid dépasse un seuil.
-   - Alerte : une phéromone ennemie croisée attire les guerrières.
-   - Respecter la capacité et l'accessibilité des nœuds et des arêtes, sans blocage entre fourmis.
-4. **Finitions de l'interface**
-   - Écran d'accueil (Jouer, Paramètres pour les taux et le nombre de fourmis).
+Les ajouts faits dans la fenêtre ne sont pas sauvegardés.
+Les fourmis choisissent leur chemin au hasard. Elles ne suivent pas encore de phéromones.
+Une fourmi reste bloquée sur un noeud sans arête de sortie.
