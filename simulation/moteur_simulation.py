@@ -10,6 +10,7 @@ class MoteurSimulation:
     def __init__(self, graph, state):
         self.graph = graph
         self.state = state
+        self.vitesse = 1 #temps en seconde que met une fourmis à traverser une unité (un tick) de longueur 
 
     def start_sim(self):
         self.state = GameState.SIMULATION
@@ -30,6 +31,20 @@ class MoteurSimulation:
         for _ in range(5):
             fourmi = Fourmis(TypeFourmi.EXPLORATRICE, uuid4(), nid)
             self.graph.ajouter_fourmi(fourmi)
+
+    def modifierVitesseSimulation(self) : 
+        coeficient_vitesse = 1 #input via slider de la vitesse de simulation
+        vitesse = self.vitesse * coeficient_vitesse
+        return vitesse
+
+
+
+    def ticker(self, graphe) : 
+        while True : #modifier pour que simulation tourne tant que ya de la bouffe et que ya des fourmis vivantes 
+            temps_attente = self.modifierVitesseSimulation(self)
+            for fourmi in graphe.inventaire_fourmis :
+                fourmi.changerPositionHasard()
+            #atttendre temps_attente
 
     def stop_sim(self):
         self.state = GameState.CONSTRUCTION

@@ -1,3 +1,6 @@
+import random
+
+
 class Graph:
     def __init__(self):
         self.noeuds = []
@@ -25,3 +28,9 @@ class Graph:
     def ajouter_fourmi(self, fourmi):
         if fourmi is not None and fourmi not in self.inventaire_fourmis:
             self.inventaire_fourmis.append(fourmi)
+
+    def supprimerFourmis(self, nb) : 
+        fourmis_a_supprimer = random.sample(self.inventaire_fourmis, nb)
+        for fourmi in fourmis_a_supprimer : 
+            fourmi.est_vivante = False 
+

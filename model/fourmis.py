@@ -1,4 +1,5 @@
 import random
+import heapq 
 
 from model.enums import TypeFourmi
 from model.arete import Arete
@@ -13,21 +14,62 @@ class Fourmis:
         self.position = position  # un Noeud ou une Arete
         self.est_vivante = True
         self.neud_origine = None
+        self.traverse_fini = True
+        self.memoire_dijkstra = []
+
         if type_fourmi == TypeFourmi.GUERRIERE : 
             self.resistance_acide = 0.9
             self.taille = 2
         if type_fourmi == TypeFourmi.POMPIER : 
-            self.resistance = 10
+            self.resistance = 1
             self.taille = 3
         elif type_fourmi == TypeFourmi.EXPLORATRICE : 
             self.resistance_acide = 0.7
             self.taille = 1
+         
 
        
 
-    def changer_position_hasard(self):
-        
-        if self.VerifierRespirabilite(self.position) :
+    def changerPositionHasard(self):
+
+        if self.est_vivante :
+            if self.VerifierRespirabilite(self.position) :
+
+                if isinstance(self.position, Noeud) :
+                    aretes_disponibles =[]
+                    for arete in self.position.aretes :
+                        if arete.estAccessible(self) :
+                            aretes_disponibles.append(arete)
+                    if aretes_disponibles :
+                        self.neud_origine = self.position
+                        self.position = random.choice(aretes_disponibles)
+                    
+                elif isinstance(self.position, Arete):
+
+                    #test pour savoir dans quel direction la fourmi doit aller
+                    if self.neud_origine != self.position.depart : 
+                        destination = self.position.depart
+                    if self.neud_origine == self.position.depart :
+                        destination = self.position.arrive
+
+                    #avancer vers le neud suivant 
+                    if destination.estAccessible(self) :
+                        self.position = destination
+                    
+                    #retour en arriere si l'arete est en double sens 
+                    else :
+                        if  self.position in destination.aretes :
+                            self.position = self.neud_origine
+
+                    #si la fourmis ne peut ni avancer ni retour en arriere elle attend 
+    
+
+    #fonction utilisée par les pompiers pour eteindre acide 
+    def deplacementDijkstra(self, objectif) :
+        if self.est_vivante :
+
+            chemin_plus_court = []
+            cout_plus_court = 0
 
             if isinstance(self.position, Noeud) :
                 aretes_disponibles =[]
@@ -54,19 +96,17 @@ class Fourmis:
                 else :
                     if  self.position in destination.aretes :
                         self.position = self.neud_origine
+                        
 
-                #si la fourmis ne peut ni avancer ni retour en arriere elle attend 
-    
-    
-    def VerifierRespirabilite(self, racine) :
-        if self.est_vivante == True :
-            if racine.taux_acide > self.resistance_acide : 
-                self.est_vivante = False
-                return False
-            else :
-                return True
-        else :
+    def VerifierRespirabilite(self, racine) : 
+        if racine.taux_acide > self.resistance_acide : 
+            self.est_vivante = False
             return False
+        else :
+            return True
 
-        
-#on s'arrange pour qu'il y'ai jamais de sens unique puis neud inacessible et si acide elle attend dans l'arete et si le taux d'acide monte au dessus de 60% elle meurt et si c'est juste encombré alors elle attend que ca se desengorge puis y va
+"""    
+on s'arrange pour qu'il y'ai jamais de sens unique puis neud inacessible et si acide 
+elle attend dans l'arete et si le taux d'acide monte au dessus de 60% elle meurt et 
+si c'est juste encombré alors elle attend que ca se desengorge puis y va
+"""
