@@ -1,181 +1,170 @@
+"""Le comportement d'une fourmi : ce qu'elle fait et où elle va."""
+
 import random
-import heapq
 
 from model.enums import TypeFourmi, TypePheromone
-from model.arete import Arete
 from model.nid import Nid
 from model.noeud import Noeud
 from model.nourriture import Nourriture
 
-EXPLORATION = 0.1  # chance d'ignorer les phéromones
+EXPLORATION = 0.1  # chance d'ignorer les phéromones : 0.1 veut dire 1 fois sur 10
+
+# Pour chaque type de fourmi : (taux d'acide maximal qu'elle supporte, taille)
+CARACTERISTIQUES = {
+    TypeFourmi.EXPLORATRICE: (0.7, 1),
+    TypeFourmi.GUERRIERE: (0.9, 2),
+    TypeFourmi.POMPIER: (1.0, 3),
+}
 
 
 class Fourmis:
+    """Une fourmi est toujours sur un noeud ou sur une arête.
+
+    Sur un noeud, elle choisit une arête. Au bout de cette arête, elle entre
+    dans le noeud suivant. Le moteur de simulation décide du moment.
+
+    Idées de départ, pas encore codées en entier :
+    - le graphe n'a pas de sens unique qui mène à un noeud sans sortie
+    - devant un noeud plein, la fourmi attend puis elle entre
+    - devant de l'acide, elle attend sur son arête
+    - elle meurt si le taux d'acide dépasse 60 %
+    """
+
     def __init__(self, type_fourmi, id_fourmis, position):
         self.type_fourmi = type_fourmi
         self.id_fourmis = id_fourmis
-        self.a_nourriture = False
-        self.position = position  # un Noeud ou une Arete
+        self.resistance_acide, self.taille = CARACTERISTIQUES[type_fourmi]
         self.est_vivante = True
-        self.neud_origine = None
-        self.traverse_fini = True
-        self.progression = 0.0  # avancée sur l'arête : 0 = départ, 1 = arrivée
-        self.attente = 0.0  # secondes à patienter avant de se mettre en route
-        self.memoire_dijkstra = []
-        self.chemin = []  # (noeud quitté, arête prise) depuis le nid
+        self.a_nourriture = False
 
-        if type_fourmi == TypeFourmi.GUERRIERE:
-            self.resistance_acide = 0.9
-            self.taille = 2
-        if type_fourmi == TypeFourmi.POMPIER:
-            self.resistance = 1
-            self.taille = 3
-        elif type_fourmi == TypeFourmi.EXPLORATRICE:
-            self.resistance_acide = 0.7
-            self.taille = 1
+        self.position = position  # le Noeud ou l'Arete où se trouve la fourmi
+        self.noeud_origine = None  # le dernier noeud quitté
+        self.progression = 0.0  # part de l'arête déjà parcourue, de 0 à 1
+        self.attente = 0.0  # secondes qui restent avant de quitter le nid
+        self.chemin = []  # liste de (noeud quitté, arête prise) depuis le nid
+        self.memoire_dijkstra = []  # prévu pour le chemin le plus court
 
-    # Appelée par le moteur quand la fourmi doit changer de position
     def changerPosition(self):
+        """Fait passer la fourmi d'un noeud à une arête ou l'inverse."""
+        if not self.est_vivante or not self.VerifierRespirabilite(self.position):
+            return
+
         if isinstance(self.position, Noeud):
-            if self.est_vivante and self.VerifierRespirabilite(self.position):
-                self.agirSurNoeud()
-                self.changerPositionFeromone(self.position.aretes)
+            self.agirSurNoeud()
+            self.prendreArete()
         else:
-            self.changerPositionHasard()  # au bout d'une arête : rejoindre le noeud
+            self.entrerDansNoeud()
 
-    # Prendre la nourriture ou la déposer au nid
+    # ---------- Sur un noeud ----------
+
     def agirSurNoeud(self):
+        """Dépose la nourriture au nid ou en prend une unité à la source.
+
+        Après l'une de ces deux actions, la fourmi oublie le noeud d'où elle
+        vient. Elle peut ainsi faire demi-tour.
+        """
         noeud = self.position
-        if isinstance(noeud, Nourriture) and noeud.quantite > 0 and not self.a_nourriture:
-            noeud.quantite -= 1
-            self.a_nourriture = True
-            self.neud_origine = None  # le demi-tour redevient possible
-        elif isinstance(noeud, Nid):
+
+        if isinstance(noeud, Nid):
             if self.a_nourriture:
-                self.neud_origine = None
-            self.a_nourriture = False
-            self.chemin.clear()
+                self.a_nourriture = False
+                self.noeud_origine = None
+            self.chemin.clear()  # un nouveau trajet commence ici
 
-        # Oublier les boucles : on coupe le chemin au premier passage par ce noeud
-        for i, (ancien, _) in enumerate(self.chemin):
-            if ancien is noeud:
+        elif isinstance(noeud, Nourriture):
+            if noeud.quantite > 0 and not self.a_nourriture:
+                noeud.quantite -= 1
+                self.a_nourriture = True
+                self.noeud_origine = None
+
+        self.oublierBoucle()
+
+    def oublierBoucle(self):
+        """Efface du chemin le détour qui ramène à un noeud déjà visité.
+
+        Le retour au nid ne repasse donc pas par les boucles inutiles.
+        """
+        for i, (noeud, _) in enumerate(self.chemin):
+            if noeud is self.position:
                 del self.chemin[i:]
-                break
+                return
 
-    def changerPositionFeromone(self, aretes: list[Arete]):
-        # Regarder feromone et prendre le chemin
-        if self.est_vivante:
-            if self.VerifierRespirabilite(self.position):
-                aretes = [a for a in aretes if a.estAccessible(self)]
-                if not aretes:
-                    return
+    def prendreArete(self):
+        """Choisit une arête, y pose une phéromone puis s'y engage."""
+        aretes = [a for a in self.position.aretes if a.estAccessible(self)]
+        if not aretes:
+            return  # aucune sortie : la fourmi attend sur le noeud
 
-                # Quelle trace suivre et quelle trace laisser
-                if self.a_nourriture:
-                    suivie = TypePheromone.DEPLACEMENT
-                    laissee = TypePheromone.NOURRITURE
-                else:
-                    suivie = TypePheromone.NOURRITURE
-                    laissee = TypePheromone.DEPLACEMENT
+        if self.a_nourriture and self.chemin and self.chemin[-1][1] in aretes:
+            # Retour au nid : la fourmi remonte son propre chemin
+            _, destination = self.chemin.pop()
+        else:
+            destination = self.choisirArete(aretes)
+            if not self.a_nourriture:
+                self.chemin.append((self.position, destination))
 
-                if self.a_nourriture and self.chemin and self.chemin[-1][1] in aretes:
-                    # Retour au nid : on remonte son propre chemin
-                    destination = self.chemin.pop()[1]
-                else:
-                    # Pas de demi-tour, sauf dans un cul-de-sac
-                    choix = [
-                        a
-                        for a in aretes
-                        if a.get_autre_noeud(self.position) is not self.neud_origine
-                    ] or aretes
-                    # Le plus souvent on garde les traces les plus fortes
-                    if random.random() >= EXPLORATION:
-                        meilleure = max(a.quantite_pheromone(suivie) for a in choix)
-                        choix = [
-                            a for a in choix if a.quantite_pheromone(suivie) == meilleure
-                        ]
-                    destination = random.choice(choix)
-                    if not self.a_nourriture:
-                        self.chemin.append((self.position, destination))
+        # Le type de phéromone indique aux autres ce que faisait la fourmi
+        if self.a_nourriture:
+            destination.ajouter_pheromone(TypePheromone.NOURRITURE)
+        else:
+            destination.ajouter_pheromone(TypePheromone.DEPLACEMENT)
 
-                destination.ajouter_pheromone(laissee)
-                self.neud_origine = self.position
-                self.position = destination
+        self.noeud_origine = self.position
+        self.position = destination
 
-    def changerPositionHasard(self):
-        if self.est_vivante:
-            if self.VerifierRespirabilite(self.position):
-                if isinstance(self.position, Noeud):
-                    aretes_disponibles = []
-                    for arete in self.position.aretes:
-                        if arete.estAccessible(self):
-                            aretes_disponibles.append(arete)
-                    if aretes_disponibles:
-                        self.neud_origine = self.position
-                        self.position = random.choice(aretes_disponibles)
+    def choisirArete(self, aretes):
+        """Renvoie une des arêtes, choisie d'après les phéromones et le hasard."""
+        # La fourmi évite le demi-tour, sauf dans un cul-de-sac
+        sans_demi_tour = [
+            a
+            for a in aretes
+            if a.get_autre_noeud(self.position) is not self.noeud_origine
+        ]
+        choix = sans_demi_tour or aretes  # "or" prend "aretes" si la liste est vide
 
-                elif isinstance(self.position, Arete):
-                    # test pour savoir dans quel direction la fourmi doit aller
-                    if self.neud_origine != self.position.depart:
-                        destination = self.position.depart
-                    elif self.neud_origine == self.position.depart:
-                        destination = self.position.arrive
-                    else:
-                        destination = None
-                        print("I can not see else we are in big trouble")
+        if random.random() >= EXPLORATION:
+            # Une fourmi chargée cherche le nid : elle suit les fourmis qui en viennent.
+            # Une fourmi vide suit celles qui rapportent de la nourriture.
+            if self.a_nourriture:
+                suivie = TypePheromone.DEPLACEMENT
+            else:
+                suivie = TypePheromone.NOURRITURE
 
-                    # avancer vers le neud suivant
-                    if destination.estAccessible(self):
-                        self.position = destination
+            # Elle garde seulement les arêtes où cette phéromone est la plus forte
+            maximum = max(a.quantite_pheromone(suivie) for a in choix)
+            choix = [a for a in choix if a.quantite_pheromone(suivie) == maximum]
 
-                    # retour en arriere si l'arete est en double sens
-                    else:
-                        if self.position in destination.aretes:
-                            self.position = self.neud_origine
+        # S'il reste plusieurs arêtes, le hasard décide
+        return random.choice(choix)
 
-                    # si la fourmis ne peut ni avancer ni retour en arriere elle attend
+    # ---------- Au bout d'une arête ----------
 
-    # fonction utilisée par les pompiers pour eteindre acide
+    def entrerDansNoeud(self):
+        """Entre dans le noeud au bout de l'arête, si ce noeud l'accepte."""
+        destination = self.position.get_autre_noeud(self.noeud_origine)
+
+        if destination.estAccessible(self):
+            self.position = destination
+        elif self.position in destination.aretes:
+            # L'arête est à double sens : la fourmi retourne d'où elle vient
+            self.position = self.noeud_origine
+        # Dans le dernier cas, la fourmi attend sur l'arête
+
+    # ---------- Divers ----------
+
     def deplacementDijkstra(self, objectif):
-        if self.est_vivante:
-            chemin_plus_court = []
-            cout_plus_court = 0
+        """À écrire : suivre le chemin le plus court vers "objectif".
 
-            if isinstance(self.position, Noeud):
-                aretes_disponibles = []
-                for arete in self.position.aretes:
-                    if arete.estAccessible(self):
-                        aretes_disponibles.append(arete)
-                if aretes_disponibles:
-                    self.neud_origine = self.position
-                    self.position = random.choice(aretes_disponibles)
+        Les fourmis pompiers utiliseront cette méthode pour éteindre l'acide.
+        """
+        raise NotImplementedError
 
-            elif isinstance(self.position, Arete):
-                # test pour savoir dans quel direction la fourmi doit aller
-                if self.neud_origine != self.position.depart:
-                    destination = self.position.depart
-                if self.neud_origine == self.position.depart:
-                    destination = self.position.arrive
+    def VerifierRespirabilite(self, lieu):
+        """Renvoie True si la fourmi survit à l'acide de ce lieu.
 
-                # avancer vers le neud suivant
-                if destination.estAccessible(self):
-                    self.position = destination
-
-                # retour en arriere si l'arete est en double sens
-                else:
-                    if self.position in destination.aretes:
-                        self.position = self.neud_origine
-
-    def VerifierRespirabilite(self, racine):
-        if racine.taux_acide > self.resistance_acide:
+        Dans le cas contraire, la fourmi meurt.
+        """
+        if lieu.taux_acide > self.resistance_acide:
             self.est_vivante = False
             return False
-        else:
-            return True
-
-
-"""    
-on s'arrange pour qu'il y'ai jamais de sens unique puis neud inacessible et si acide 
-elle attend dans l'arete et si le taux d'acide monte au dessus de 60% elle meurt et 
-si c'est juste encombré alors elle attend que ca se desengorge puis y va
-"""
+        return True

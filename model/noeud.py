@@ -1,3 +1,5 @@
+"""Un noeud est une salle de la fourmilière."""
+
 from model.enums import Statut, TypeSalle
 from model.racine import Racine
 
@@ -23,8 +25,10 @@ class Noeud(Racine):
             statut,
             identifiant,
         )
-        self.capteur_acide = capteur_acide
         self.type_salle = type_salle
-        # On n'écrit pas "aretes=[]" entre les parenthèses ci-dessus :
-        # en Python, tous les noeuds partageraient alors la même liste.
+        self.capteur_acide = capteur_acide  # pas encore utilisé
+
+        # Les arêtes qui permettent de quitter ce noeud.
+        # La valeur par défaut est None et non [] : avec [], tous les noeuds
+        # partageraient la même liste.
         self.aretes = aretes if aretes is not None else []

@@ -12,26 +12,28 @@ from model.chargement import charger_json
 from model.enums import GameState
 from ui.graphe_view import GrapheView
 
-# Chemin calculé à partir de ce fichier : fonctionne depuis n'importe quel dossier
+# Le chemin part de ce fichier : le programme marche depuis n'importe quel dossier
 GRAPHE_PAR_DEFAUT = Path(__file__).parent / "data" / "graphe_grand.json"
 
 
 def main():
-    # sys.argv contient ce qui est écrit après "python" : ["main.py", "fichier.json"]
+    # sys.argv contient les mots écrits après "python", par exemple
+    # ["main.py", "fichier.json"]
     chemin = sys.argv[1] if len(sys.argv) > 1 else GRAPHE_PAR_DEFAUT
     graph, positions = charger_json(chemin)
-    state = GameState.MENU
 
     fenetre = tk.Tk()
     fenetre.title("Simulation Fourmilière")
     fenetre.geometry("1280x800")
 
-    vue = GrapheView(fenetre, graph, positions, state)
+    vue = GrapheView(fenetre, graph, positions, GameState.MENU)
     vue.pack(fill=tk.BOTH, expand=True)
 
+    # mainloop attend les actions de l'utilisateur jusqu'à la fermeture
     fenetre.mainloop()
     # TODO : à la fermeture, sauvegarder la carte et arrêter la simulation
 
 
+# Ce test est vrai seulement si ce fichier est lancé directement
 if __name__ == "__main__":
     main()

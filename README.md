@@ -55,7 +55,8 @@ data/graphe_grand.json            le graphe ouvert par défaut
 data/graphe_exemple.json          un petit graphe utilisé par le test
 model/                            les noeuds, les arêtes et les fourmis
 simulation/moteur_simulation.py   fait avancer les fourmis
-ui/graphe_view.py                 la fenêtre et la modification du graphe
+ui/graphe_view.py                 les boutons et la modification du graphe
+ui/dessin_graphe.py               le dessin du graphe et des phéromones
 ui/sprite_fourmi.py               le dessin d'une fourmi
 ```
 

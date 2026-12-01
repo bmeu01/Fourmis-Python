@@ -1,11 +1,13 @@
+"""La classe de base des noeuds et des arêtes."""
+
 from uuid import uuid4
-from model.enums import TypeFourmi
 
 
 class Racine:
-    """Caractéristiques communes aux noeuds et aux arêtes.
+    """Les caractéristiques communes aux noeuds et aux arêtes.
 
-    On ne crée jamais une Racine directement : on crée un Noeud ou une Arete.
+    Le programme ne crée jamais une Racine seule. Il crée un Noeud ou une Arete,
+    qui héritent de ces caractéristiques.
     """
 
     def __init__(
@@ -17,32 +19,19 @@ class Racine:
         statut,
         identifiant=None,
     ):
-        # Un nouvel identifiant unique est créé si on n'en donne pas
+        # Sans identifiant fourni, le programme en crée un nouveau et unique
         self.id = identifiant if identifiant is not None else uuid4()
-        self.taux_acide = taux_acide
-        self.accessibilite = accessibilite
-        self.capacite_max = capacite_max
-        self.taux_occupation = taux_occupation
-        self.statut = statut
+        self.taux_acide = taux_acide  # de 0 (aucun acide) à 1
+        self.accessibilite = accessibilite  # pas encore utilisé
+        self.capacite_max = capacite_max  # pas encore utilisé
+        self.taux_occupation = taux_occupation  # de 0 (vide) à 1 (plein)
+        self.statut = statut  # pas encore utilisé
 
     def estAccessible(self, fourmi):
+        """Renvoie True si la fourmi peut entrer ici.
+
+        Pour le moment, seul le taux d'occupation compte.
         """
-        if not self.accessibilite :
-            return False
-        """  # trouver ce qui défini l'accessibilité
-        if self.taux_acide > 0.8 and fourmi.type_fourmi == "GUERRIERE":
-            return False
-        elif self.taux_acide > 0.6 and fourmi.type_fourmi == "EXPLORATRICE":
-            return False
-        elif self.taux_occupation >= 1:
-            return False
-        elif (
-            fourmi.type_fourmi == TypeFourmi.GUERRIERE and 1 == 0
-        ):  # tester chemin si type chemin accessible a fourmis guerriere
-            return False
-        elif (
-            fourmi.type_fourmi == TypeFourmi.EXPLORATRICE and 1 == 0
-        ):  # tester chemin si type chemin accessible a fourmis exploratrice
-            return False
-        else:
-            return True
+        # TODO : refuser aussi l'acide, au-delà de 0.8 pour une guerrière et de 0.6
+        # pour une exploratrice. Tenir compte de "accessibilite" et du type de chemin.
+        return self.taux_occupation < 1

@@ -1,3 +1,5 @@
+"""Une arête est un tunnel entre deux noeuds."""
+
 from model.enums import Statut, TypePheromone
 from model.pheromone import Pheromone
 from model.racine import Racine
@@ -27,20 +29,32 @@ class Arete(Racine):
             identifiant,
         )
 
-        # À CORRIGER : ne refuse que si les DEUX noeuds manquent
+        # TODO : cette condition refuse seulement deux noeuds absents.
+        # Il faut refuser l'arête dès qu'un seul noeud manque.
         if depart is None and arrive is None:
             raise ValueError(
                 "Les noeuds de départ et d'arrivée ne peuvent pas être None."
             )
 
-        self.largeur = largeur
-        self.longueur = longueur
-        # Une trace de chaque type, vide au départ
-        self.pheromones = {type_: Pheromone(type_) for type_ in TypePheromone}
         self.depart = depart
         self.arrive = arrive
-        # False : on ne peut aller que du départ vers l'arrivée
+        # False : les fourmis vont seulement du départ vers l'arrivée
         self.double_sens = double_sens
+        self.largeur = largeur  # pas encore utilisé
+        self.longueur = longueur  # plus elle est grande, plus la traversée est longue
+
+        # L'arête garde une quantité pour chaque type de phéromone, vide au début
+        self.pheromones = {type_: Pheromone(type_) for type_ in TypePheromone}
+
+    def get_autre_noeud(self, noeud):
+        """Renvoie le noeud qui est à l'autre bout de l'arête."""
+        if noeud is self.depart:
+            return self.arrive
+        if noeud is self.arrive:
+            return self.depart
+        raise ValueError("Ce noeud n'appartient pas à cette arête.")
+
+    # ---------- Phéromones ----------
 
     def ajouter_pheromone(self, type_pheromone, quantite=1.0):
         self.pheromones[type_pheromone].ajouter(quantite)
@@ -48,10 +62,10 @@ class Arete(Racine):
     def quantite_pheromone(self, type_pheromone):
         return self.pheromones[type_pheromone].quantite
 
-    # Renvoie le noeud à l'autre bout de l'arête
-    def get_autre_noeud(self, noeud):
-        if noeud is self.depart:
-            return self.arrive
-        if noeud is self.arrive:
-            return self.depart
-        raise ValueError("Ce noeud n'appartient pas à cette arête.")
+    def evaporer_pheromones(self, duree):
+        for pheromone in self.pheromones.values():
+            pheromone.evaporer(duree)
+
+    def vider_pheromones(self):
+        for pheromone in self.pheromones.values():
+            pheromone.vider()

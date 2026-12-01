@@ -1,4 +1,4 @@
-"""Dessin d'une fourmi vue de dessus, orientée dans le sens de sa marche."""
+"""Le dessin d'une fourmi vue de dessus, tournée dans le sens de sa marche."""
 
 import math
 
@@ -7,8 +7,8 @@ CONTOUR = "#FFB066"
 PATTE = "#E8A060"
 MORTE = "#696969"
 
-# Toutes les coordonnées sont données pour une fourmi tournée vers la droite,
-# (0, 0) étant son milieu.
+# Les coordonnées ci-dessous décrivent une fourmi tournée vers la droite.
+# Le point (0, 0) est son milieu.
 
 # Les trois parties du corps : (centre x, rayon x, rayon y)
 PARTIES = [
@@ -17,7 +17,7 @@ PARTIES = [
     (4.8, 2.8, 2.6),  # tête
 ]
 
-# Les pattes d'un côté : attache, genou, pied
+# Les trois pattes d'un côté : (attache, genou, pied)
 PATTES = [
     ((1.5, 1), (4.0, 5.0), (7.5, 7.0)),  # avant
     ((0.0, 1), (0.0, 5.5), (-1.0, 8.5)),  # milieu
@@ -26,18 +26,20 @@ PATTES = [
 
 ANTENNE = ((6.5, 1.0), (9.5, 3.5), (12.5, 3.0))
 
-AMPLITUDE_PAS = 2.2  # de combien un pied avance ou recule en marchant
+AMPLITUDE_PAS = 2.2  # distance dont un pied avance ou recule
+COTES = (-1, 1)  # chaque patte et chaque antenne existe des deux côtés
 
 
 class SpriteFourmi:
-    """Les formes d'une fourmi sont créées une fois, puis seulement déplacées."""
+    """Crée les formes d'une fourmi une seule fois puis les déplace."""
 
     def __init__(self, canvas):
         self.canvas = canvas
-        self.vivante = None  # couleur actuellement affichée
-        # Créés en premier : le corps passe par-dessus les pattes
+        self.vivante = None  # None : les couleurs ne sont pas encore choisies
+
+        # L'ordre de création compte : le corps passe par-dessus les pattes
         self.pattes = [self._creer_trait() for _ in range(2 * len(PATTES))]
-        self.antennes = [self._creer_trait() for _ in range(2)]
+        self.antennes = [self._creer_trait() for _ in COTES]
         self.corps = [
             canvas.create_polygon(0, 0, 0, 0, 0, 0, smooth=True, tags="fourmi")
             for _ in PARTIES
@@ -47,20 +49,32 @@ class SpriteFourmi:
         return self.canvas.create_line(0, 0, 0, 0, width=1, tags="fourmi")
 
     def placer(self, x, y, angle, phase, vivante):
-        """Dessine la fourmi en (x, y). "phase" fait bouger les pattes."""
+        """Dessine la fourmi au point (x, y).
+
+        "angle" donne sa direction en radians. "phase" fait bouger les pattes.
+        """
+        self._placer_pattes(x, y, angle, phase)
+        self._placer_antennes(x, y, angle)
+        self._placer_corps(x, y, angle)
+
+        # Changer les couleurs coûte du temps : le faire seulement si nécessaire
+        if vivante != self.vivante:
+            self._colorer(vivante)
+
+    def _deplacer_forme(self, forme, points, x, y, angle):
+        """Tourne les points de "angle", les pose en (x, y) puis déplace la forme."""
         cos, sin = math.cos(angle), math.sin(angle)
+        coords = []
+        for px, py in points:
+            coords.append(x + px * cos - py * sin)
+            coords.append(y + px * sin + py * cos)
+        self.canvas.coords(forme, *coords)
 
-        def tourner(points):
-            coords = []
-            for px, py in points:
-                coords.append(x + px * cos - py * sin)
-                coords.append(y + px * sin + py * cos)
-            return coords
-
-        numero_patte = 0
-        for cote in (-1, 1):
+    def _placer_pattes(self, x, y, angle, phase):
+        traits = iter(self.pattes)  # donne les traits un par un
+        for cote in COTES:
             for rang, (attache, genou, pied) in enumerate(PATTES):
-                # Marche d'insecte : trois pattes avancent quand les trois autres reculent
+                # Un insecte avance trois pattes pendant que les trois autres reculent
                 sens = 1 if (rang + (cote > 0)) % 2 == 0 else -1
                 pas = sens * AMPLITUDE_PAS * math.sin(phase)
                 points = [
@@ -68,14 +82,16 @@ class SpriteFourmi:
                     (genou[0] + pas / 2, cote * genou[1]),
                     (pied[0] + pas, cote * pied[1]),
                 ]
-                self.canvas.coords(self.pattes[numero_patte], *tourner(points))
-                numero_patte += 1
+                self._deplacer_forme(next(traits), points, x, y, angle)
 
-        for antenne, cote in zip(self.antennes, (-1, 1)):
+    def _placer_antennes(self, x, y, angle):
+        for trait, cote in zip(self.antennes, COTES):
             points = [(px, cote * py) for px, py in ANTENNE]
-            self.canvas.coords(antenne, *tourner(points))
+            self._deplacer_forme(trait, points, x, y, angle)
 
+    def _placer_corps(self, x, y, angle):
         for forme, (centre, rayon_x, rayon_y) in zip(self.corps, PARTIES):
+            # Dix points sur une ellipse, que tkinter lisse ensuite
             points = [
                 (
                     centre + rayon_x * math.cos(i * math.pi / 5),
@@ -83,10 +99,7 @@ class SpriteFourmi:
                 )
                 for i in range(10)
             ]
-            self.canvas.coords(forme, *tourner(points))
-
-        if vivante != self.vivante:
-            self._colorer(vivante)
+            self._deplacer_forme(forme, points, x, y, angle)
 
     def _colorer(self, vivante):
         self.vivante = vivante

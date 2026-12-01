@@ -7,16 +7,17 @@ from pathlib import Path
 
 from model.chargement import charger_json
 
-# Chemin calculé à partir de ce fichier : le test marche depuis n'importe quel dossier
+# Le chemin part de ce fichier : le test marche depuis n'importe quel dossier
 FICHIER = Path(__file__).parent / "data" / "graphe_exemple.json"
 
 
 def nom(noeud):
-    """La fin de l'id suffit pour reconnaître les noeuds de l'exemple."""
+    """Renvoie un nom court. Le dernier signe de l'id suffit dans l'exemple."""
     return f"{type(noeud).__name__} ...{str(noeud.id)[-1].upper()}"
 
 
 def verifier(description, obtenu, attendu):
+    """Affiche le résultat d'un contrôle puis renvoie True s'il réussit."""
     resultat = "OK   " if obtenu == attendu else "ECHEC"
     print(f"{resultat} {description} : {obtenu} (attendu : {attendu})")
     return obtenu == attendu

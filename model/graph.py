@@ -1,3 +1,5 @@
+"""Le graphe contient toute la fourmilière : noeuds, arêtes et fourmis."""
+
 import random
 
 
@@ -5,30 +7,38 @@ class Graph:
     def __init__(self):
         self.noeuds = []
         self.aretes = []
-        self.nids = []
+        self.nids = []  # les nids sont aussi dans "noeuds"
         self.fourmis = []
 
-    # Ajoute un noeud dans la liste du graphe
+    # Les méthodes "ajouter" ignorent None et les éléments déjà présents
+
     def ajouter_noeud(self, noeud):
         if noeud is not None and noeud not in self.noeuds:
             self.noeuds.append(noeud)
 
-    # Ajoute un nid dans la liste des nids
     def ajouter_nid(self, nid):
         if nid is not None and nid not in self.nids:
             self.nids.append(nid)
 
-    # Ajoute une arête dans la liste du graphe
-    def ajouter_arete(self, arete):
-        if arete is not None and arete not in self.aretes:
-            self.aretes.append(arete)
-            # Un noeud ne connaît que les arêtes par lesquelles on peut le quitter
-            arete.depart.aretes.append(arete)
-            if arete.double_sens:
-                arete.arrive.aretes.append(arete)
+    def ajouter_fourmi(self, fourmi):
+        if fourmi is not None and fourmi not in self.fourmis:
+            self.fourmis.append(fourmi)
 
-    # Renvoie l'arête qui relie les deux noeuds, quel que soit son sens, ou None
+    def ajouter_arete(self, arete):
+        if arete is None or arete in self.aretes:
+            return
+
+        self.aretes.append(arete)
+        # Un noeud connaît seulement les arêtes qui permettent de le quitter
+        arete.depart.aretes.append(arete)
+        if arete.double_sens:
+            arete.arrive.aretes.append(arete)
+
     def arete_entre(self, noeud_a, noeud_b):
+        """Renvoie l'arête qui relie les deux noeuds, dans un sens ou l'autre.
+
+        Renvoie None si aucune arête ne les relie.
+        """
         for arete in self.aretes:
             if {arete.depart, arete.arrive} == {noeud_a, noeud_b}:
                 return arete
@@ -37,13 +47,10 @@ class Graph:
     def rendre_double_sens(self, arete):
         if not arete.double_sens:
             arete.double_sens = True
+            # Le noeud d'arrivée permet maintenant de prendre cette arête
             arete.arrive.aretes.append(arete)
 
-    def ajouter_fourmi(self, fourmi):
-        if fourmi is not None and fourmi not in self.fourmis:
-            self.fourmis.append(fourmi)
-
     def supprimerFourmis(self, nb):
-        fourmis_a_supprimer = random.sample(self.fourmis, nb)
-        for fourmi in fourmis_a_supprimer:
+        """Tue "nb" fourmis choisies au hasard. Elles restent dans la liste."""
+        for fourmi in random.sample(self.fourmis, nb):
             fourmi.est_vivante = False
