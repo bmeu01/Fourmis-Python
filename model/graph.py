@@ -6,7 +6,7 @@ class Graph:
         self.noeuds = []
         self.aretes = []
         self.nids = []
-        self.inventaire_fourmis = []
+        self.fourmis = []
 
     # Ajoute un noeud dans la liste du graphe
     def ajouter_noeud(self, noeud):
@@ -26,11 +26,10 @@ class Graph:
             arete.depart.aretes.append(arete)
 
     def ajouter_fourmi(self, fourmi):
-        if fourmi is not None and fourmi not in self.inventaire_fourmis:
-            self.inventaire_fourmis.append(fourmi)
+        if fourmi is not None and fourmi not in self.fourmis:
+            self.fourmis.append(fourmi)
 
-    def supprimerFourmis(self, nb) : 
-        fourmis_a_supprimer = random.sample(self.inventaire_fourmis, nb)
-        for fourmi in fourmis_a_supprimer : 
-            fourmi.est_vivante = False 
-
+    def supprimerFourmis(self, nb):
+        fourmis_a_supprimer = random.sample(self.fourmis, nb)
+        for fourmi in fourmis_a_supprimer:
+            fourmi.est_vivante = False
