@@ -9,7 +9,7 @@ from model.nourriture import Nourriture
 
 SECONDES_PAR_LONGUEUR = 0.2  # temps de marche pour une unité de longueur
 DELAI_ENTRE_DEPARTS = 0.2  # secondes entre les départs de deux fourmis d'un nid
-SECONDES_ENTRE_PROPAGATIONS = 1.0  # l'acide se propage une fois par intervalle
+SECONDES_ENTRE_PROPAGATIONS = 5.0  # l'acide se propage une fois par intervalle
 
 
 class MoteurSimulation:
