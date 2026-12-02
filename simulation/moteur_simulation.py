@@ -9,6 +9,7 @@ from model.nourriture import Nourriture
 
 SECONDES_PAR_LONGUEUR = 0.2  # temps de marche pour une unité de longueur
 DELAI_ENTRE_DEPARTS = 0.2  # secondes entre les départs de deux fourmis d'un nid
+SECONDES_ENTRE_PROPAGATIONS = 1.0  # l'acide se propage une fois par intervalle
 
 
 class MoteurSimulation:
@@ -22,10 +23,15 @@ class MoteurSimulation:
         self.state = state
         self.fourmis_par_nid = fourmis_par_nid
         self.stocks = {}  # {nourriture: quantité au lancement}
+        self.acide_initial = {}  # {noeud ou arête: taux d'acide au lancement}
+        self.temps_depuis_propagation = 0.0
 
     def start_sim(self):
         """Mémorise la nourriture disponible puis crée les fourmis de chaque nid."""
         self.state = GameState.SIMULATION
+        self.acide_initial = {
+            lieu: lieu.taux_acide for lieu in self.graph.noeuds + self.graph.aretes
+        }
         self.stocks = {
             n: n.quantite for n in self.graph.noeuds if isinstance(n, Nourriture)
         }
@@ -50,6 +56,13 @@ class MoteurSimulation:
         # TODO : multiplier "duree" par le réglage d'un curseur de vitesse
         for arete in self.graph.aretes:
             arete.evaporer_pheromones(duree)
+
+        # L'acide avance par étapes régulières, pas à chaque image
+        self.temps_depuis_propagation += duree
+        while self.temps_depuis_propagation >= SECONDES_ENTRE_PROPAGATIONS:
+            self.temps_depuis_propagation -= SECONDES_ENTRE_PROPAGATIONS
+            self.graph.propagationAcideNoeud()
+            self.graph.propagationAcideArete()
 
         for fourmi in self.graph.fourmis:
             self._avancer(fourmi, duree)
@@ -81,5 +94,7 @@ class MoteurSimulation:
 
         for arete in self.graph.aretes:
             arete.vider_pheromones()
+        for lieu, taux in self.acide_initial.items():
+            lieu.taux_acide = taux  # l'acide revient comme avant le lancement
         for nourriture, quantite in self.stocks.items():
             nourriture.quantite = quantite

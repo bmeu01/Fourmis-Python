@@ -17,6 +17,13 @@ OR = "#FFD700"
 VERT = "#32CD32"
 VERT_FONCE = "#006400"
 GRIS_CLAIR = "#D3D3D3"
+VERT_ACIDE = "#ADFF2F"
+
+# Le nuage d'acide : trois taches superposées, de la plus sombre à la plus claire
+COULEURS_NUAGE = ("#5F8A1E", "#8DC63F", "#B5F04C")
+RAYON_NUAGE_MIN = 22  # pixels, pour un taux d'acide presque nul
+RAYON_NUAGE_PAR_TAUX = 45  # pixels ajoutés quand le taux monte à 1
+VITESSE_NUAGE = 0.12  # rotation du nuage à chaque image
 
 # Pour chaque type de phéromone : (couleur du trait, côté de l'arête)
 TRAITS_PHEROMONES = {
@@ -64,6 +71,8 @@ class DessinGraphe(tk.Canvas):
 
         for noeud in self.graph.noeuds:
             self._dessiner_noeud(noeud, noeud is noeud_choisi)
+
+        self.afficher_nuage()
 
     def _dessiner_arete(self, arete):
         x1, y1 = self.positions[arete.depart]
@@ -135,6 +144,60 @@ class DessinGraphe(tk.Canvas):
         self.compteur_images += 1
         self._actualiser_pheromones()
         self._actualiser_fourmis()
+        self.afficher_nuage()
+
+    def afficher_nuage(self):
+        """Redessine l'acide : un trait vert sur les arêtes, un nuage sur les noeuds.
+
+        Le nuage est refait à chaque image, car sa forme bouge un peu.
+        """
+        self.delete("nuage")
+
+        for arete in self.graph.aretes:
+            if arete.taux_acide > 0:
+                x1, y1 = self.positions[arete.depart]
+                x2, y2 = self.positions[arete.arrive]
+                self.create_line(
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    fill=VERT_ACIDE,
+                    width=3 + arete.taux_acide * 8,
+                    tags="nuage",
+                )
+
+        temps = self.compteur_images * VITESSE_NUAGE
+        for noeud in self.graph.noeuds:
+            if noeud.taux_acide > 0:
+                self._dessiner_nuage(noeud, temps)
+
+        # L'acide passe derrière les noeuds, les arêtes et les fourmis
+        if self.find_withtag("nuage") and self.find_withtag("graphe"):
+            self.tag_lower("nuage", "graphe")
+
+    def _dessiner_nuage(self, noeud, temps):
+        """Dessine trois taches qui tournent et grossissent avec le taux d'acide."""
+        x, y = self.positions[noeud]
+        rayon = RAYON_NUAGE_MIN + noeud.taux_acide * RAYON_NUAGE_PAR_TAUX
+
+        for numero, couleur in enumerate(COULEURS_NUAGE):
+            # Chaque tache tourne autour du noeud à sa propre vitesse
+            angle = temps * (1 + numero * 0.6) + numero * 2.1
+            decalage = rayon * 0.25
+            cx = x + decalage * math.cos(angle)
+            cy = y + decalage * math.sin(angle)
+            # Les taches claires sont plus petites. Le rayon "respire" légèrement.
+            r = rayon * (1 - numero * 0.22) * (0.9 + 0.1 * math.sin(temps * 2 + numero))
+            self.create_oval(
+                cx - r,
+                cy - r,
+                cx + r,
+                cy + r,
+                fill=couleur,
+                outline="",
+                tags="nuage",
+            )
 
     def effacer_fourmis(self):
         self.delete("fourmi")

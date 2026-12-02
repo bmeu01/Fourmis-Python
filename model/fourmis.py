@@ -143,7 +143,7 @@ class Fourmis:
         """Entre dans le noeud au bout de l'arête, si ce noeud l'accepte."""
         destination = self.position.get_autre_noeud(self.noeud_origine)
 
-        if destination.estAccessible(self):
+        if destination.estAccessible(self) and self.VerifierRespirabilite(destination) :
             self.position = destination
         elif self.position in destination.aretes:
             # L'arête est à double sens : la fourmi retourne d'où elle vient

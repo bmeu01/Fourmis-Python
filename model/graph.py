@@ -9,6 +9,7 @@ class Graph:
         self.aretes = []
         self.nids = []  # les nids sont aussi dans "noeuds"
         self.fourmis = []
+        self.coef_acide = 0.2
 
     # Les méthodes "ajouter" ignorent None et les éléments déjà présents
 
@@ -54,3 +55,16 @@ class Graph:
         """Tue "nb" fourmis choisies au hasard. Elles restent dans la liste."""
         for fourmi in random.sample(self.fourmis, nb):
             fourmi.est_vivante = False
+
+    def propagationAcideNoeud(self) :
+        for noeud in self.noeuds : 
+            if noeud.taux_acide > 0 :
+                if noeud.taux_acide < 1 - self.coef_acide : 
+                    noeud.taux_acide += self.coef_acide
+                if noeud.taux_acide >= 0.6 :
+                    for arete in noeud.aretes : 
+                        if arete.taux_acide == 0 : 
+                            arete.taux_acide = self.coef_acide
+
+    def propagationAcideArete(self) :
+        pass  # TODO : à écrire (une fonction ne peut pas rester vide)

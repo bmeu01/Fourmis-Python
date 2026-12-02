@@ -60,6 +60,7 @@ class GrapheView(tk.Frame):
         self.mode = tk.StringVar(value="arete")
         self.double_sens = tk.BooleanVar(value=True)
         self.nombre_fourmis = tk.StringVar()
+        self.mode_acide = tk.BooleanVar(value=False)  # un clic pose de l'acide
 
         self.controles_edition = []  # bloqués pendant la simulation
         self._construire_barre_simulation()
@@ -86,6 +87,18 @@ class GrapheView(tk.Frame):
         # À sa création, le Spinbox affiche "from_". La valeur par défaut vient après.
         self.nombre_fourmis.set(str(FOURMIS_PAR_DEFAUT))
         self.controles_edition.append(champ)
+
+        # Ce bouton reste actif pendant la simulation : on peut verser de l'acide en direct
+        bouton_acide = tk.Checkbutton(
+            barre,
+            text="Poser de l'acide",
+            variable=self.mode_acide,
+            indicatoron=False,  # le bouton choisi reste enfoncé
+            padx=8,
+            pady=3,
+            command=self._choisir_acide,
+        )
+        bouton_acide.pack(side=tk.LEFT, padx=(20, 0))
 
     def _construire_barre_edition(self):
         barre = tk.Frame(self, padx=10)
@@ -148,11 +161,32 @@ class GrapheView(tk.Frame):
         self._redessiner()
         self._afficher_message(AIDES[self.mode.get()])
 
+    def _choisir_acide(self):
+        """Affiche l'aide du bouton "Poser de l'acide"."""
+        self.noeud_depart = None
+        self._redessiner()
+        if self.mode_acide.get():
+            self._afficher_message("Cliquez sur un noeud pour y poser de l'acide")
+        else:
+            self._afficher_message(AIDES[self.mode.get()])
+
+    def _poser_acide(self, x, y):
+        """Pose de l'acide sur le noeud cliqué. La propagation se fait ensuite."""
+        noeud = self._noeud_proche(x, y, RAYON_CLIC)
+        if noeud is None:
+            return
+        noeud.taux_acide = max(noeud.taux_acide, self.graph.coef_acide)
+        self.zone_dessin.afficher_nuage()
+
     def _clic(self, evenement):
+        x, y = evenement.x, evenement.y
+        if self.mode_acide.get():
+            self._poser_acide(x, y)
+            return
+
         if self.game_state == GameState.SIMULATION:
             return  # le graphe ne change pas pendant la simulation
 
-        x, y = evenement.x, evenement.y
         if self.mode.get() == "arete":
             self._clic_arete(self._noeud_proche(x, y, RAYON_CLIC))
         else:
