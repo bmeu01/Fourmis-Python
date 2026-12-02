@@ -605,7 +605,8 @@
     },
     {
       "id": "00000000-0000-0000-0000-000000001033",
-      "type_salle": "VIDE",
+      "type_salle": "NID",
+      "nom_equipe": "Equipe 2",
       "x": 1237,
       "y": 260,
       "capteur_acide": false,

@@ -9,3 +9,4 @@ class Nourriture(Noeud):
         # "options" transmet les autres caractéristiques à la classe Noeud
         super().__init__(type_salle=TypeSalle.NOURRITURE, **options)
         self.quantite = quantite  # nombre d'unités qui restent
+        self.quantite_initiale = quantite  # sert à dessiner la jauge

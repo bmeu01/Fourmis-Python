@@ -15,8 +15,12 @@ from ui.dessin_graphe import DessinGraphe
 INTERVALLE_MS = 30  # pause entre deux images de l'animation
 DUREE_IMAGE_MAX = 0.1  # en secondes : évite un grand saut si la fenêtre se fige
 
-FOURMIS_PAR_DEFAUT = 5
-FOURMIS_MAX = 100  # par nid
+# Nombre de fourmis proposé au départ, pour chaque nid
+FOURMIS_PAR_DEFAUT = 10  # exploratrices
+POMPIERS_PAR_DEFAUT = 2
+GUERRIERES_PAR_DEFAUT = 1
+FOURMIS_MAX = 100  # par type et par nid
+VITESSE_MAX = 20  # valeur la plus haute du curseur de vitesse
 
 DISTANCE_MIN_NOEUDS = 40  # en pixels, pour que deux noeuds ne se touchent pas
 RAYON_CLIC = 20  # en pixels autour du centre d'un noeud
@@ -59,7 +63,10 @@ class GrapheView(tk.Frame):
         # Les variables tkinter restent liées à leur bouton ou à leur champ
         self.mode = tk.StringVar(value="arete")
         self.double_sens = tk.BooleanVar(value=True)
-        self.nombre_fourmis = tk.StringVar()
+        self.nombre_fourmis = tk.StringVar()  # les exploratrices
+        self.nombre_pompiers = tk.StringVar()
+        self.nombre_guerrieres = tk.StringVar()
+        self.vitesse = tk.IntVar(value=1)  # 1 est la vitesse normale
         self.mode_acide = tk.BooleanVar(value=False)  # un clic pose de l'acide
 
         self.controles_edition = []  # bloqués pendant la simulation
@@ -79,16 +86,30 @@ class GrapheView(tk.Frame):
         self.btn_start = tk.Button(barre, width=18, command=self._basculer_simulation)
         self.btn_start.pack(side=tk.LEFT, padx=(0, 10))
 
-        tk.Label(barre, text="Fourmis par nid :").pack(side=tk.LEFT)
-        champ = tk.Spinbox(
-            barre, from_=1, to=FOURMIS_MAX, width=5, textvariable=self.nombre_fourmis
+        tk.Label(barre, text="Par nid :").pack(side=tk.LEFT)
+        self._ajouter_champ(
+            barre, "Exploratrices", self.nombre_fourmis, FOURMIS_PAR_DEFAUT
         )
-        champ.pack(side=tk.LEFT, padx=(5, 0))
-        # À sa création, le Spinbox affiche "from_". La valeur par défaut vient après.
-        self.nombre_fourmis.set(str(FOURMIS_PAR_DEFAUT))
-        self.controles_edition.append(champ)
+        self._ajouter_champ(
+            barre, "Pompiers (bleu)", self.nombre_pompiers, POMPIERS_PAR_DEFAUT
+        )
+        self._ajouter_champ(
+            barre, "Guerrières (vert)", self.nombre_guerrieres, GUERRIERES_PAR_DEFAUT
+        )
 
-        # Ce bouton reste actif pendant la simulation : on peut verser de l'acide en direct
+        # Le curseur reste actif pendant la simulation. La position 0 met en pause.
+        tk.Label(barre, text="Vitesse :").pack(side=tk.LEFT, padx=(20, 5))
+        curseur = tk.Scale(
+            barre,
+            from_=0,
+            to=VITESSE_MAX,
+            orient=tk.HORIZONTAL,
+            length=220,
+            variable=self.vitesse,
+        )
+        curseur.pack(side=tk.LEFT)
+
+        # Ce bouton reste actif pendant la simulation pour verser de l'acide en direct
         bouton_acide = tk.Checkbutton(
             barre,
             text="Poser de l'acide",
@@ -99,6 +120,17 @@ class GrapheView(tk.Frame):
             command=self._choisir_acide,
         )
         bouton_acide.pack(side=tk.LEFT, padx=(20, 0))
+
+    def _ajouter_champ(self, barre, texte, variable, valeur):
+        """Ajoute un nom suivi d'un champ qui choisit un nombre de fourmis."""
+        tk.Label(barre, text=texte).pack(side=tk.LEFT, padx=(10, 3))
+        champ = tk.Spinbox(
+            barre, from_=0, to=FOURMIS_MAX, width=4, textvariable=variable
+        )
+        champ.pack(side=tk.LEFT)
+        # À sa création, le Spinbox affiche "from_". La valeur par défaut vient après.
+        variable.set(str(valeur))
+        self.controles_edition.append(champ)
 
     def _construire_barre_edition(self):
         barre = tk.Frame(self, padx=10)
@@ -175,7 +207,7 @@ class GrapheView(tk.Frame):
         noeud = self._noeud_proche(x, y, RAYON_CLIC)
         if noeud is None:
             return
-        noeud.taux_acide = max(noeud.taux_acide, self.graph.coef_acide)
+        self.graph.poser_acide(noeud)
         self.zone_dessin.afficher_nuage()
 
     def _clic(self, evenement):
@@ -275,23 +307,25 @@ class GrapheView(tk.Frame):
         else:
             self._lancer_simulation()
 
-    def _lire_nombre_fourmis(self):
-        """Renvoie le nombre choisi ou None si la saisie n'est pas valable."""
+    def _lire_effectifs(self):
+        """Renvoie [exploratrices, pompiers, guerrières] ou None si invalide."""
+        variables = (self.nombre_fourmis, self.nombre_pompiers, self.nombre_guerrieres)
         try:
-            nombre = int(self.nombre_fourmis.get())
-        except ValueError:  # le champ ne contient pas un nombre entier
+            effectifs = [int(variable.get()) for variable in variables]
+        except ValueError:  # un champ ne contient pas un nombre entier
             return None
-        return nombre if 1 <= nombre <= FOURMIS_MAX else None
+        valides = all(0 <= nombre <= FOURMIS_MAX for nombre in effectifs)
+        return effectifs if valides and sum(effectifs) > 0 else None
 
     def _activer_edition(self, active):
         for controle in self.controles_edition:
             controle.config(state=tk.NORMAL if active else tk.DISABLED)
 
     def _lancer_simulation(self):
-        nombre = self._lire_nombre_fourmis()
-        if nombre is None:
+        effectifs = self._lire_effectifs()
+        if effectifs is None:
             self._afficher_message(
-                f"Choisissez un nombre de fourmis entre 1 et {FOURMIS_MAX}"
+                f"Choisissez des nombres de 0 à {FOURMIS_MAX} avec au moins une fourmi"
             )
             return
 
@@ -302,7 +336,7 @@ class GrapheView(tk.Frame):
         self._activer_edition(False)
         self._afficher_message("Simulation en cours...")
 
-        self.moteur = MoteurSimulation(self.graph, self.game_state, nombre)
+        self.moteur = MoteurSimulation(self.graph, self.game_state, *effectifs)
         self.moteur.start_sim()
         self.instant_precedent = time.monotonic()
         self._animer()
@@ -323,11 +357,13 @@ class GrapheView(tk.Frame):
         """Calcule puis affiche une image. Demande ensuite l'image suivante."""
         # Le temps réel écoulé garde la même vitesse, même avec beaucoup de fourmis
         maintenant = time.monotonic()
+        self.moteur.vitesse = self.vitesse.get()
         self.moteur.tick(min(maintenant - self.instant_precedent, DUREE_IMAGE_MAX))
         self.instant_precedent = maintenant
-        self.zone_dessin.afficher_image()
+        self.zone_dessin.afficher_image(en_mouvement=self.moteur.vitesse > 0)
 
-        if any(fourmi.est_vivante for fourmi in self.graph.fourmis):
+        # Les mortes restent un court moment : la boucle continue jusqu'à leur retrait
+        if self.graph.fourmis:
             # "after" rappelle cette méthode plus tard sans bloquer la fenêtre
             self.prochaine_image = self.after(INTERVALLE_MS, self._animer)
         else:

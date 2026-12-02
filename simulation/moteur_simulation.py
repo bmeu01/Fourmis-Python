@@ -1,15 +1,20 @@
 """Fait avancer la simulation par petits pas de temps."""
 
+import math
 from uuid import uuid4
 
 from model.arete import Arete
-from model.enums import GameState, TypeFourmi
-from model.fourmis import Fourmis
+from model.enums import GameState
+from model.exploratrice import Exploratrice
+from model.guerriere import Guerriere
 from model.nourriture import Nourriture
+from model.pompier import Pompier
 
 SECONDES_PAR_LONGUEUR = 0.2  # temps de marche pour une unité de longueur
 DELAI_ENTRE_DEPARTS = 0.2  # secondes entre les départs de deux fourmis d'un nid
 SECONDES_ENTRE_PROPAGATIONS = 5.0  # l'acide se propage une fois par intervalle
+DUREE_AGONIE = 2.0  # secondes pendant lesquelles une fourmi morte reste visible
+PAS_MAX = 0.05  # plus grand pas de temps calculé en une fois, en secondes
 
 
 class MoteurSimulation:
@@ -18,10 +23,18 @@ class MoteurSimulation:
     Le moteur ne dessine rien. L'interface lit le graphe puis l'affiche.
     """
 
-    def __init__(self, graph, state, fourmis_par_nid=5):
+    def __init__(
+        self, graph, state, fourmis_par_nid=5, pompiers_par_nid=0, guerrieres_par_nid=0
+    ):
         self.graph = graph
         self.state = state
-        self.fourmis_par_nid = fourmis_par_nid
+        # Nombre de fourmis de chaque type dans chaque nid
+        self.effectifs = {
+            Exploratrice: fourmis_par_nid,
+            Pompier: pompiers_par_nid,
+            Guerriere: guerrieres_par_nid,
+        }
+        self.vitesse = 1  # multiplie le temps : 0 met en pause, 2 va deux fois plus vite
         self.stocks = {}  # {nourriture: quantité au lancement}
         self.acide_initial = {}  # {noeud ou arête: taux d'acide au lancement}
         self.temps_depuis_propagation = 0.0
@@ -35,25 +48,33 @@ class MoteurSimulation:
         self.stocks = {
             n: n.quantite for n in self.graph.noeuds if isinstance(n, Nourriture)
         }
-        # TODO : donner à chaque fourmi la couleur de son équipe
         for nid in self.graph.nids:
             self.spawn_ants(nid)
 
     def spawn_ants(self, nid):
         """Crée les fourmis dans leur nid."""
-        for numero in range(self.fourmis_par_nid):
-            fourmi = Fourmis(TypeFourmi.EXPLORATRICE, uuid4(), nid)
+        classes = [c for c, nombre in self.effectifs.items() for _ in range(nombre)]
+        for numero, classe in enumerate(classes):
+            fourmi = classe(uuid4(), nid)
             # Chaque fourmi part un peu après la précédente pour rester visible
             fourmi.attente = numero * DELAI_ENTRE_DEPARTS
             self.graph.ajouter_fourmi(fourmi)
 
     def tick(self, duree):
-        """Avance la simulation de "duree" secondes.
+        """Avance la simulation de "duree" secondes réelles, fois la vitesse.
 
         L'interface appelle cette méthode en boucle. Une boucle "while True"
         placée ici bloquerait la fenêtre.
         """
-        # TODO : multiplier "duree" par le réglage d'un curseur de vitesse
+        duree *= self.vitesse
+
+        # Une fourmi change de position une seule fois par pas. Un grand pas la
+        # ralentirait donc. Le moteur le coupe en plusieurs petits pas.
+        nombre_de_pas = math.ceil(duree / PAS_MAX)
+        for _ in range(nombre_de_pas):
+            self._avancer_un_pas(duree / nombre_de_pas)
+
+    def _avancer_un_pas(self, duree):
         for arete in self.graph.aretes:
             arete.evaporer_pheromones(duree)
 
@@ -61,11 +82,22 @@ class MoteurSimulation:
         self.temps_depuis_propagation += duree
         while self.temps_depuis_propagation >= SECONDES_ENTRE_PROPAGATIONS:
             self.temps_depuis_propagation -= SECONDES_ENTRE_PROPAGATIONS
+            # La liste est faite avant : une arête neuve attend l'étape suivante
+            aretes_acides = [a for a in self.graph.aretes if a.taux_acide > 0]
             self.graph.propagationAcideNoeud()
-            self.graph.propagationAcideArete()
+            self.graph.propagationAcideArete(aretes_acides)
 
         for fourmi in self.graph.fourmis:
-            self._avancer(fourmi, duree)
+            if fourmi.est_vivante:
+                fourmi.subirAcide(duree)
+                self._avancer(fourmi, duree)
+            else:
+                fourmi.temps_mort += duree
+
+        # Les mortes sont retirées après la boucle : enlever un élément pendant
+        # le parcours d'une liste ferait sauter la fourmi suivante
+        for fourmi in [f for f in self.graph.fourmis if f.temps_mort >= DUREE_AGONIE]:
+            self.graph.retirerFourmi(fourmi)
 
     def _avancer(self, fourmi, duree):
         if not fourmi.est_vivante:
@@ -83,7 +115,7 @@ class MoteurSimulation:
                 return
 
         ancienne_position = fourmi.position
-        fourmi.changerPosition()
+        fourmi.changerPosition(self.graph)
         if fourmi.position is not ancienne_position:
             fourmi.progression = 0.0  # la fourmi commence au début de sa position
 

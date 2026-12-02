@@ -1,6 +1,6 @@
 """Une arête est un tunnel entre deux noeuds."""
 
-from model.enums import Statut, TypePheromone
+from model.enums import Statut
 from model.pheromone import Pheromone
 from model.racine import Racine
 
@@ -43,8 +43,9 @@ class Arete(Racine):
         self.largeur = largeur  # pas encore utilisé
         self.longueur = longueur  # plus elle est grande, plus la traversée est longue
 
-        # L'arête garde une quantité pour chaque type de phéromone, vide au début
-        self.pheromones = {type_: Pheromone(type_) for type_ in TypePheromone}
+        # Chaque équipe a ses propres phéromones, repérées par son nid :
+        # {(nid, type de phéromone): Pheromone}
+        self.pheromones = {}
 
     def get_autre_noeud(self, noeud):
         """Renvoie le noeud qui est à l'autre bout de l'arête."""
@@ -56,16 +57,27 @@ class Arete(Racine):
 
     # ---------- Phéromones ----------
 
-    def ajouter_pheromone(self, type_pheromone, quantite=1.0):
-        self.pheromones[type_pheromone].ajouter(quantite)
+    def ajouter_pheromone(self, equipe, type_pheromone, quantite=1.0):
+        cle = (equipe, type_pheromone)
+        if cle not in self.pheromones:
+            self.pheromones[cle] = Pheromone(type_pheromone)
+        self.pheromones[cle].ajouter(quantite)
 
-    def quantite_pheromone(self, type_pheromone):
-        return self.pheromones[type_pheromone].quantite
+    def quantite_pheromone(self, equipe, type_pheromone):
+        pheromone = self.pheromones.get((equipe, type_pheromone))
+        return pheromone.quantite if pheromone else 0.0
+
+    def quantite_totale(self, type_pheromone):
+        """Additionne les phéromones de ce type pour toutes les équipes."""
+        return sum(
+            p.quantite
+            for p in self.pheromones.values()
+            if p.type_pheromone == type_pheromone
+        )
 
     def evaporer_pheromones(self, duree):
         for pheromone in self.pheromones.values():
             pheromone.evaporer(duree)
 
     def vider_pheromones(self):
-        for pheromone in self.pheromones.values():
-            pheromone.vider()
+        self.pheromones.clear()

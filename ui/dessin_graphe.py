@@ -12,7 +12,8 @@ from ui.sprite_fourmi import SpriteFourmi
 NOIR_FOND = "#222222"
 BLEU = "#6495ED"
 BLANC = "#FFFFFF"
-ROUGE = "#DC143C"
+# Une couleur par équipe, dans l'ordre des nids. Le vert reste réservé à l'acide.
+COULEURS_EQUIPES = ("#D2691E", "#E0364A", "#E8C81E", "#FF69B4", "#E8E8E8")
 OR = "#FFD700"
 VERT = "#32CD32"
 VERT_FONCE = "#006400"
@@ -34,6 +35,8 @@ ECART_PHEROMONE = 4  # pixels entre un trait de phéromone et le milieu de l'ar�
 QUANTITE_AFFICHEE_MAX = 30  # au-delà, le trait ne s'épaissit plus
 
 ECART_FOURMIS = 6  # pixels de côté pour que les fourmis ne se cachent pas
+RAYON_NOURRITURE = 17
+RAYON_JAUGE = 23  # l'arc autour d'une source montre le stock qui reste
 RAYON_ATTENTE = 16  # distance entre le centre du nid et une fourmi en attente
 VITESSE_PATTES = 0.9  # avance du mouvement des pattes à chaque image
 
@@ -51,9 +54,11 @@ class DessinGraphe(tk.Canvas):
         self.graph = graph
         self.positions = positions  # {noeud: (x, y)}
         self.traits = {}  # {(arete, type de phéromone): trait dessiné}
+        self.sources = {}  # {source de nourriture: (cercle, jauge, texte)}
         self.sprites = {}  # {fourmi: SpriteFourmi}
         self.angles = {}  # {fourmi: direction dans laquelle elle regarde}
         self.compteur_images = 0
+        self.numero_suivant = 0  # numéro donné au prochain sprite
 
     # ---------- Le graphe ----------
 
@@ -64,6 +69,7 @@ class DessinGraphe(tk.Canvas):
         """
         self.delete("graphe")
         self.traits.clear()
+        self.sources.clear()
 
         # Les arêtes viennent en premier : les noeuds passent ainsi par-dessus
         for arete in self.graph.aretes:
@@ -73,6 +79,7 @@ class DessinGraphe(tk.Canvas):
             self._dessiner_noeud(noeud, noeud is noeud_choisi)
 
         self.afficher_nuage()
+        self.tag_raise("fourmi")  # les fourmis restent au-dessus du graphe
 
     def _dessiner_arete(self, arete):
         x1, y1 = self.positions[arete.depart]
@@ -113,20 +120,21 @@ class DessinGraphe(tk.Canvas):
                 tags="graphe",
             )
 
+    def couleur_equipe(self, nid):
+        # "%" recommence la liste des couleurs s'il y a plus de nids que de couleurs
+        return COULEURS_EQUIPES[self.graph.nids.index(nid) % len(COULEURS_EQUIPES)]
+
     def _dessiner_noeud(self, noeud, choisi):
         if isinstance(noeud, Nid):
-            rayon, fond, bordure, epaisseur = 18, ROUGE, OR, 3
+            rayon, fond, bordure, epaisseur = 18, self.couleur_equipe(noeud), OR, 3
         elif isinstance(noeud, Nourriture):
-            rayon, fond, bordure, epaisseur = 17, VERT, VERT_FONCE, 3
+            rayon, fond, bordure, epaisseur = RAYON_NOURRITURE, VERT, VERT_FONCE, 3
         else:
             rayon, fond, bordure, epaisseur = 15, BLEU, BLANC, 2
 
-        if choisi:
-            bordure, epaisseur = OR, 6
-
         # tkinter dessine un cercle à partir de deux coins opposés d'un carré
         x, y = self.positions[noeud]
-        self.create_oval(
+        cercle = self.create_oval(
             x - rayon,
             y - rayon,
             x + rayon,
@@ -137,12 +145,57 @@ class DessinGraphe(tk.Canvas):
             tags="graphe",
         )
 
+        if isinstance(noeud, Nourriture):
+            self._creer_jauge(noeud, cercle)
+        if choisi:
+            self.itemconfig(cercle, outline=OR, width=6)
+
+    # ---------- Le stock de nourriture ----------
+
+    def _creer_jauge(self, source, cercle):
+        """Ajoute à une source son arc de stock et le nombre d'unités."""
+        x, y = self.positions[source]
+        r = RAYON_JAUGE
+        jauge = self.create_arc(
+            x - r, y - r, x + r, y + r,
+            start=90, style=tk.ARC, outline=VERT, width=4, tags="graphe",
+        )
+        texte = self.create_text(
+            x, y, fill="#000000", font=("TkDefaultFont", 9, "bold"), tags="graphe"
+        )
+        self.sources[source] = (cercle, jauge, texte)
+        self._actualiser_source(source)
+
+    def _actualiser_source(self, source):
+        """Raccourcit l'arc selon le stock. Une source vide devient une salle."""
+        cercle, jauge, texte = self.sources[source]
+        x, y = self.positions[source]
+        vide = source.quantite <= 0
+
+        if vide:
+            r, fond, bordure, epaisseur = 15, BLEU, BLANC, 2
+        else:
+            r, fond, bordure, epaisseur = RAYON_NOURRITURE, VERT, VERT_FONCE, 3
+        self.coords(cercle, x - r, y - r, x + r, y + r)
+        self.itemconfig(cercle, fill=fond, outline=bordure, width=epaisseur)
+
+        part = source.quantite / max(1, source.quantite_initiale)
+        etat = tk.HIDDEN if vide else tk.NORMAL
+        # Une valeur négative tourne comme une montre. Un tour complet de 360
+        # s'afficherait vide, d'où la limite à 359.9.
+        self.itemconfig(jauge, extent=-min(359.9, 360 * part), state=etat)
+        self.itemconfig(texte, text=str(source.quantite), state=etat)
+
     # ---------- La simulation ----------
 
-    def afficher_image(self):
-        """Met à jour les phéromones et les fourmis pour une image."""
-        self.compteur_images += 1
+    def afficher_image(self, en_mouvement=True):
+        """Met à jour les phéromones, les fourmis et l'acide pour une image."""
+        # En pause, le compteur s'arrête : les pattes et les nuages se figent
+        if en_mouvement:
+            self.compteur_images += 1
         self._actualiser_pheromones()
+        for source in self.sources:
+            self._actualiser_source(source)
         self._actualiser_fourmis()
         self.afficher_nuage()
 
@@ -203,21 +256,41 @@ class DessinGraphe(tk.Canvas):
         self.delete("fourmi")
         self.sprites.clear()
         self.angles.clear()
+        self.numero_suivant = 0
 
     def _actualiser_pheromones(self):
         """Épaissit chaque trait selon la quantité et cache les traits vides."""
         for (arete, type_pheromone), trait in self.traits.items():
-            quantite = arete.quantite_pheromone(type_pheromone)
+            quantite = arete.quantite_totale(type_pheromone)
             self.itemconfig(
                 trait,
                 state=tk.NORMAL if quantite > 0 else tk.HIDDEN,
                 width=1 + min(quantite, QUANTITE_AFFICHEE_MAX) / 6,
             )
 
+    def _effacer_disparues(self):
+        """Efface le dessin des fourmis qui ne sont plus dans le graphe."""
+        presentes = set(self.graph.fourmis)
+        # list() fait une copie : le dictionnaire change pendant la boucle
+        for fourmi in list(self.sprites):
+            if fourmi not in presentes:
+                self.sprites.pop(fourmi).effacer()
+                self.angles.pop(fourmi, None)
+
     def _actualiser_fourmis(self):
-        for numero, fourmi in enumerate(self.graph.fourmis):
+        self._effacer_disparues()
+
+        for fourmi in self.graph.fourmis:
             if fourmi not in self.sprites:
-                self.sprites[fourmi] = SpriteFourmi(self)
+                self.sprites[fourmi] = SpriteFourmi(
+                    self,
+                    self.numero_suivant,
+                    self.couleur_equipe(fourmi.nid),
+                    fourmi.type_fourmi,
+                )
+                self.numero_suivant += 1
+            # Le numéro reste le même quand d'autres fourmis meurent
+            numero = self.sprites[fourmi].numero
 
             if isinstance(fourmi.position, Arete):
                 x, y, angle = self._placer_sur_arete(numero, fourmi)
@@ -231,7 +304,18 @@ class DessinGraphe(tk.Canvas):
                 # "numero" évite que toutes les fourmis marchent au même rythme
                 phase = self.compteur_images * VITESSE_PATTES + numero
 
-            self.sprites[fourmi].placer(x, y, angle, phase, fourmi.est_vivante)
+            self.sprites[fourmi].placer(
+                x,
+                y,
+                angle,
+                phase,
+                fourmi.est_vivante,
+                fourmi.a_nourriture,
+                fourmi.intoxication,
+                self.compteur_images + numero,
+                # Une guerrière sans charge perd son point vert
+                getattr(fourmi, "a_acide", True),
+            )
 
     def _placer_sur_arete(self, numero, fourmi):
         """Renvoie (x, y, angle) pour une fourmi qui traverse une arête."""

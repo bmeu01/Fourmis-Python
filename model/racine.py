@@ -27,11 +27,10 @@ class Racine:
         self.taux_occupation = taux_occupation  # de 0 (vide) à 1 (plein)
         self.statut = statut  # pas encore utilisé
 
-    def estAccessible(self, fourmi):
-        """Renvoie True si la fourmi peut entrer ici.
+    def respirable(self, fourmi):
+        """Renvoie True si la fourmi peut survivre à l'acide ici."""
+        return self.taux_acide <= fourmi.resistance_acide
 
-        Pour le moment, seul le taux d'occupation compte.
-        """
-        # TODO : refuser aussi l'acide, au-delà de 0.8 pour une guerrière et de 0.6
-        # pour une exploratrice. Tenir compte de "accessibilite" et du type de chemin.
-        return self.taux_occupation < 1
+    def estAccessible(self, fourmi):
+        """Renvoie True si la fourmi peut entrer ici."""
+        return self.taux_occupation < 1 and self.respirable(fourmi)

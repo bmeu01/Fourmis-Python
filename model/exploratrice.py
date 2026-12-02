@@ -1,0 +1,97 @@
+"""L'exploratrice cherche la nourriture et la rapporte à son nid."""
+
+import random
+
+from model.enums import TypeFourmi, TypePheromone
+from model.fourmis import Fourmis
+from model.nourriture import Nourriture
+
+EXPLORATION = 0.1  # chance d'ignorer les phéromones : 0.1 veut dire 1 fois sur 10
+
+
+class Exploratrice(Fourmis):
+    type_fourmi = TypeFourmi.EXPLORATRICE
+
+    def __init__(self, id_fourmis, nid):
+        super().__init__(id_fourmis, nid)
+        self.chemin = []  # liste de (noeud quitté, arête prise) depuis le nid
+
+    def agirSurNoeud(self, graph):
+        """Dépose la nourriture à son nid ou en prend une unité à la source.
+
+        Après l'une de ces deux actions, la fourmi oublie le noeud d'où elle
+        vient. Elle peut ainsi faire demi-tour.
+        """
+        noeud = self.position
+
+        if noeud is self.nid:
+            if self.a_nourriture:
+                self.a_nourriture = False
+                self.noeud_origine = None
+            self.chemin.clear()  # un nouveau trajet commence ici
+
+        elif isinstance(noeud, Nourriture):
+            if noeud.quantite > 0 and not self.a_nourriture:
+                noeud.quantite -= 1
+                self.a_nourriture = True
+                self.noeud_origine = None
+
+        self.oublierBoucle()
+
+    def oublierBoucle(self):
+        """Efface du chemin le détour qui ramène à un noeud déjà visité.
+
+        Le retour au nid ne repasse donc pas par les boucles inutiles.
+        """
+        for i, (noeud, _) in enumerate(self.chemin):
+            if noeud is self.position:
+                del self.chemin[i:]
+                return
+
+    def prendreArete(self, graph):
+        """Choisit une arête, y pose une phéromone puis s'y engage."""
+        aretes = self.aretesPraticables()
+        if not aretes:
+            return  # aucune sortie : la fourmi attend sur le noeud
+
+        if self.a_nourriture and self.chemin and self.chemin[-1][1] in aretes:
+            # Retour au nid : la fourmi remonte son propre chemin
+            _, destination = self.chemin.pop()
+        else:
+            destination = self.choisirArete(aretes)
+            if not self.a_nourriture:
+                self.chemin.append((self.position, destination))
+
+        # Le type de phéromone indique à son équipe ce que faisait la fourmi
+        if self.a_nourriture:
+            destination.ajouter_pheromone(self.nid, TypePheromone.NOURRITURE)
+        else:
+            destination.ajouter_pheromone(self.nid, TypePheromone.DEPLACEMENT)
+
+        self.sEngager(destination)
+
+    def choisirArete(self, aretes):
+        """Renvoie une des arêtes, choisie d'après les phéromones et le hasard."""
+        # La fourmi évite le demi-tour, sauf dans un cul-de-sac
+        sans_demi_tour = [
+            a
+            for a in aretes
+            if a.get_autre_noeud(self.position) is not self.noeud_origine
+        ]
+        choix = sans_demi_tour or aretes  # "or" prend "aretes" si la liste est vide
+
+        if random.random() >= EXPLORATION:
+            # Une fourmi chargée cherche le nid : elle suit les fourmis qui en viennent.
+            # Une fourmi vide suit celles qui rapportent de la nourriture.
+            if self.a_nourriture:
+                suivie = TypePheromone.DEPLACEMENT
+            else:
+                suivie = TypePheromone.NOURRITURE
+
+            # Elle lit seulement les phéromones de sa propre équipe
+            forces = [a.quantite_pheromone(self.nid, suivie) for a in choix]
+            maximum = max(forces)
+            choix = [a for a, force in zip(choix, forces) if force == maximum]
+
+        # S'il reste plusieurs arêtes, le hasard décide
+        return random.choice(choix)
