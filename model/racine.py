@@ -1,6 +1,12 @@
 """La classe de base des noeuds et des arêtes."""
+from model.enums import TypeFourmi
 
 from uuid import uuid4
+
+# Augmentation du taux d'acide à chaque étape de propagation
+COEF_ACIDE = 0.2
+# À partir de ce taux, un noeud ou une arête contamine ses voisins
+SEUIL_CONTAGION = 0.6
 
 
 class Racine:
@@ -23,14 +29,83 @@ class Racine:
         self.id = identifiant if identifiant is not None else uuid4()
         self.taux_acide = taux_acide  # de 0 (aucun acide) à 1
         self.accessibilite = accessibilite  # pas encore utilisé
-        self.capacite_max = capacite_max  # pas encore utilisé
+        self.capacite_max = capacite_max  # poids total de fourmis accepté ici
         self.taux_occupation = taux_occupation  # de 0 (vide) à 1 (plein)
         self.statut = statut  # pas encore utilisé
+        # Les fourmis vivantes qui sont ici. C'est la seule liste de ce genre :
+        # un Noeud et une Arete l'héritent de Racine.
+        self.fourmis_dans_racine = []
+
+    # ---------- Les fourmis présentes ----------
+
+    def ajouterFourmisDansRacine(self, fourmi):
+        if fourmi not in self.fourmis_dans_racine:
+            self.fourmis_dans_racine.append(fourmi)
+            self.mettreAJourOccupation()
+
+    def retirerFourmisDansRacine(self, fourmi):
+        if fourmi in self.fourmis_dans_racine:
+            # remove() enlève l'objet ; pop() attend une position dans la liste
+            self.fourmis_dans_racine.remove(fourmi)
+            self.mettreAJourOccupation()
+
+    def viderFourmisDansRacine(self):
+        self.fourmis_dans_racine.clear()
+        self.mettreAJourOccupation()
+
+    def calculerPoidTotal(self):
+        poid_total = 0
+        for fourmi in self.fourmis_dans_racine:
+            poid_total += fourmi.poid
+        return poid_total
+
+    def mettreAJourOccupation(self):
+        """Recalcule taux_occupation à partir des fourmis présentes."""
+        if self.capacite_max > 0:
+            self.taux_occupation = self.calculerPoidTotal() / self.capacite_max
+        else:
+            self.taux_occupation = 1.0
 
     def respirable(self, fourmi):
         """Renvoie True si la fourmi peut survivre à l'acide ici."""
         return self.taux_acide <= fourmi.resistance_acide
 
     def estAccessible(self, fourmi):
-        """Renvoie True si la fourmi peut entrer ici."""
-        return self.taux_occupation < 1 and self.respirable(fourmi)
+        """Renvoie True si la fourmi peut entrer ici (assez de place et d'air)."""
+        if fourmi in self.fourmis_dans_racine:
+            assez_de_place = True  # elle y est déjà
+        else:
+            assez_de_place = self.calculerPoidTotal() + fourmi.poid <= self.capacite_max
+        return assez_de_place and self.respirable(fourmi)
+
+    # ---------- L'acide ----------
+
+    def poser_acide(self, coef_acide=COEF_ACIDE):
+        """Met au moins coef_acide d'acide sur cet élément."""
+        self.taux_acide = max(self.taux_acide, coef_acide)
+
+    def augmenter_taux_acide(self, coef_acide=COEF_ACIDE):
+        """Augmente le taux d'acide d'un palier sans dépasser 1.0."""
+        # min() bloque à 1.0. Avec "if taux_suivant < 1.0", 0.8 + 0.2 donne
+        # 1.0000000000000002 à cause des arrondis, et le taux restait bloqué à 0.8.
+        presence_popmier = False
+        for fourmi in self.fourmis_dans_racine : 
+            if  fourmi.type_fourmi != TypeFourmi.POMPIER :
+                presence_popmier = True        
+        if not presence_popmier :
+            self.taux_acide = min(1.0, self.taux_acide + coef_acide)
+
+    def diminuer_taux_acide(self, quantite):
+        """Retire de l'acide sans jamais descendre sous 0."""
+        taux_suivant = self.taux_acide - quantite
+        # Les arrondis peuvent laisser 0.00000000000000003 : on le compte comme 0
+        self.taux_acide = taux_suivant if taux_suivant > 1e-9 else 0.0
+
+    def contaminer(self, coef_acide=COEF_ACIDE):
+        """Contamine cet élément s'il n'a pas encore d'acide."""
+        if self.taux_acide == 0:
+            self.taux_acide = coef_acide
+
+    def est_contagieux(self):
+        """Renvoie True si l'acide est assez fort pour contaminer les voisins."""
+        return self.taux_acide >= SEUIL_CONTAGION

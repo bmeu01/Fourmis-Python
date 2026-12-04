@@ -123,6 +123,8 @@ class MoteurSimulation:
         """Retire les fourmis et remet le graphe comme avant le lancement."""
         self.state = GameState.CONSTRUCTION
         self.graph.fourmis.clear()
+        for lieu in self.graph.noeuds + self.graph.aretes:
+            lieu.viderFourmisDansRacine()
 
         for arete in self.graph.aretes:
             arete.vider_pheromones()

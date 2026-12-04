@@ -33,7 +33,7 @@ class Fourmis:
     type_fourmi = None
     resistance_acide = 0.7  # la fourmi n'entre pas là où le taux est plus fort
     sensibilite_acide = 1.0  # 0 : l'acide ne l'intoxique jamais
-    taille = 1
+    poid = 1
 
     def __init__(self, id_fourmis, nid):
         self.id_fourmis = id_fourmis
@@ -49,11 +49,25 @@ class Fourmis:
         self.energie = ENERGIE_MAX  # à zéro, la fourmi meurt de faim
         self.a_nourriture = False
 
+        nid.ajouterFourmisDansRacine(self)  # elle naît dans son nid
+
+    def allerA(self, lieu):
+        """Change de position et met à jour la liste des fourmis des deux lieux.
+
+        Toute la fourmi passe par ici pour bouger : un Noeud comme une Arete
+        sont des Racine, donc la même liste sert partout.
+        """
+        self.position.retirerFourmisDansRacine(self)
+        self.position = lieu
+        lieu.ajouterFourmisDansRacine(self)
+
     # ---------- La santé ----------
 
     def kill(self):
         """Tue la fourmi. Le moteur la retire ensuite du graphe."""
         self.est_vivante = False
+        # Une fourmi morte ne prend plus de place dans le noeud ou l'arête
+        self.position.retirerFourmisDansRacine(self)
 
     def subirAcide(self, duree):
         """Intoxique la fourmi selon le lieu où elle passe "duree" secondes."""
@@ -130,14 +144,14 @@ class Fourmis:
     def sEngager(self, arete):
         self.energie -= arete.longueur  # marcher coûte de l'énergie
         self.noeud_origine = self.position
-        self.position = arete
+        self.allerA(arete)
 
     def entrerDansNoeud(self):
         """Entre dans le noeud au bout de l'arête, si ce noeud l'accepte."""
         destination = self.position.get_autre_noeud(self.noeud_origine)
 
         if destination.estAccessible(self):
-            self.position = destination
+            self.allerA(destination)
             self.intoxiquer(destination.taux_acide * DOSE_PAR_NOEUD)
         elif self.position in destination.aretes:
             # L'arête est à double sens : la fourmi fait demi-tour et repart à pied

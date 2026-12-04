@@ -2,7 +2,10 @@
 
 from model.enums import Statut
 from model.pheromone import Pheromone
-from model.racine import Racine
+from model.racine import COEF_ACIDE, Racine
+
+# Longueur à partir de laquelle la propagation sur l'arête est divisée par 2
+LONGUEUR_REFERENCE = 10.0
 
 
 class Arete(Racine):
@@ -81,3 +84,15 @@ class Arete(Racine):
 
     def vider_pheromones(self):
         self.pheromones.clear()
+
+    # ---------- L'acide ----------
+
+    def _coef_acide_effectif(self, coef_acide):
+        """Réduit la propagation de l'acide en fonction de la longueur de l'arête."""
+        return coef_acide / (1 + self.longueur / LONGUEUR_REFERENCE)
+
+    def augmenter_taux_acide(self, coef_acide=COEF_ACIDE):
+        super().augmenter_taux_acide(self._coef_acide_effectif(coef_acide))
+
+    def contaminer(self, coef_acide=COEF_ACIDE):
+        super().contaminer(self._coef_acide_effectif(coef_acide))

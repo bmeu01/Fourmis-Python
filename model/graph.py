@@ -2,8 +2,7 @@
 
 import random
 
-# À partir de ce taux, un noeud ou une arête contamine ses voisins
-SEUIL_CONTAGION = 0.6
+from model.racine import COEF_ACIDE
 
 
 class Graph:
@@ -12,7 +11,7 @@ class Graph:
         self.aretes = []
         self.nids = []  # les nids sont aussi dans "noeuds"
         self.fourmis = []
-        self.coef_acide = 0.2
+        self.coef_acide = COEF_ACIDE
 
     # Les méthodes "ajouter" ignorent None et les éléments déjà présents
     def ajouter_noeud(self, noeud):
@@ -60,7 +59,7 @@ class Graph:
     def supprimerFourmis(self, nb):
         """Tue "nb" fourmis choisies au hasard. Elles restent dans la liste."""
         for fourmi in random.sample(self.fourmis, nb):
-            fourmi.est_vivante = False
+            fourmi.kill()  # kill() la retire aussi de la liste de son noeud ou arête
 
     def aretes_reliees(self, noeud):
         """Renvoie toutes les arêtes qui touchent le noeud, quel que soit le sens."""
@@ -71,12 +70,14 @@ class Graph:
 
     # ---------- L'acide ----------
 
+    # Pour fourmis guerrières
     def poser_acide(self, noeud):
-        noeud.taux_acide = max(noeud.taux_acide, self.coef_acide)
+        noeud.poser_acide(self.coef_acide)
 
     def eteindre(self, noeud):
         """Retire l'acide d'un noeud et des arêtes qui le touchent."""
-        noeud.taux_acide = 0.0
+        # diminuer_taux_acide() ne descend jamais sous 0 (avant : jusqu'à -0.7)
+        noeud.diminuer_taux_acide(self.coef_acide * 0.5)
         for arete in self.aretes_reliees(noeud):
             arete.taux_acide = 0.0
 
@@ -88,21 +89,14 @@ class Graph:
                 noeuds.update((arete.depart, arete.arrive))
         return noeuds
 
-    def _monter(self, taux):
-        """Renvoie le taux à l'étape suivante. Il s'arrête vers 0.8."""
-        if taux < 1 - self.coef_acide:
-            return taux + self.coef_acide
-        return taux
-
     def propagationAcideNoeud(self):
         """Fait monter les noeuds acides. Les plus forts gagnent leurs arêtes."""
         for noeud in self.noeuds:
             if noeud.taux_acide > 0:
-                noeud.taux_acide = self._monter(noeud.taux_acide)
-                if noeud.taux_acide >= SEUIL_CONTAGION:
+                noeud.augmenter_taux_acide(self.coef_acide)
+                if noeud.est_contagieux():
                     for arete in self.aretes_reliees(noeud):
-                        if arete.taux_acide == 0:
-                            arete.taux_acide = self.coef_acide
+                        arete.contaminer(self.coef_acide)
 
     def propagationAcideArete(self, aretes_acides):
         """Fait monter les arêtes acides. Les plus fortes gagnent leurs noeuds.
@@ -111,8 +105,7 @@ class Graph:
         touchée pendant l'étape ne monte donc pas une deuxième fois.
         """
         for arete in aretes_acides:
-            arete.taux_acide = self._monter(arete.taux_acide)
-            if arete.taux_acide >= SEUIL_CONTAGION:
+            arete.augmenter_taux_acide(self.coef_acide)
+            if arete.est_contagieux():
                 for noeud in (arete.depart, arete.arrive):
-                    if noeud.taux_acide == 0:
-                        noeud.taux_acide = self.coef_acide
+                    noeud.contaminer(self.coef_acide)

@@ -10,7 +10,7 @@ class Guerriere(Fourmis):
     type_fourmi = TypeFourmi.GUERRIERE
     resistance_acide = 0.9
     sensibilite_acide = 0.3  # l'acide l'intoxique beaucoup moins vite
-    taille = 2
+    poid = 2
 
     def __init__(self, id_fourmis, nid):
         super().__init__(id_fourmis, nid)
