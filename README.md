@@ -9,7 +9,10 @@ Il suffit de Python 3 avec `tkinter`. Il n'y a rien d'autre à installer.
 python main.py
 ```
 
-Sous Linux, utilisez au besoin `/usr/bin/python3 main.py`.
+Sous Linux, utilisez au besoin:
+```
+/usr/bin/python3 main.py
+```
 
 Le graphe par défaut contient 54 noeuds. Pour ouvrir le petit exemple :
 
