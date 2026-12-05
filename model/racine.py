@@ -35,6 +35,10 @@ class Racine:
         # Les fourmis vivantes qui sont ici. C'est la seule liste de ce genre :
         # un Noeud et une Arete l'héritent de Racine.
         self.fourmis_dans_racine = []
+        # Le nid de l'équipe qui a lancé l'acide ici (None : acide posé à la main)
+        self.equipe_acide = None
+        # Les nids dont une fourmi est morte empoisonnée ici
+        self.equipes_touchees = set()
 
     # ---------- Les fourmis présentes ----------
 
@@ -80,9 +84,13 @@ class Racine:
 
     # ---------- L'acide ----------
 
-    def poser_acide(self, coef_acide=COEF_ACIDE):
-        """Met au moins coef_acide d'acide sur cet élément."""
+    def poser_acide(self, coef_acide=COEF_ACIDE, equipe=None):
+        """Met au moins coef_acide d'acide sur cet élément.
+
+        "equipe" est le nid de l'équipe qui attaque (None si l'acide est posé à la main).
+        """
         self.taux_acide = max(self.taux_acide, coef_acide)
+        self.equipe_acide = equipe
 
     def augmenter_taux_acide(self, coef_acide=COEF_ACIDE):
         """Augmente le taux d'acide d'un palier sans dépasser 1.0."""
@@ -100,11 +108,22 @@ class Racine:
         taux_suivant = self.taux_acide - quantite
         # Les arrondis peuvent laisser 0.00000000000000003 : on le compte comme 0
         self.taux_acide = taux_suivant if taux_suivant > 1e-9 else 0.0
+        if self.taux_acide == 0.0:
+            self.oublier_acide()
 
-    def contaminer(self, coef_acide=COEF_ACIDE):
-        """Contamine cet élément s'il n'a pas encore d'acide."""
+    def oublier_acide(self):
+        """Sans acide, on oublie qui l'avait lancé et qui en est mort."""
+        self.equipe_acide = None
+        self.equipes_touchees.clear()
+
+    def contaminer(self, coef_acide=COEF_ACIDE, equipe=None):
+        """Contamine cet élément s'il n'a pas encore d'acide.
+
+        L'acide qui se propage garde l'équipe qui l'a lancé.
+        """
         if self.taux_acide == 0:
             self.taux_acide = coef_acide
+            self.equipe_acide = equipe
 
     def est_contagieux(self):
         """Renvoie True si l'acide est assez fort pour contaminer les voisins."""

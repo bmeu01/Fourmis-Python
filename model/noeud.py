@@ -32,3 +32,11 @@ class Noeud(Racine):
         # La valeur par défaut est None et non [] : avec [], tous les noeuds
         # partageraient la même liste.
         self.aretes = aretes if aretes is not None else []
+        # La zone spéciale (par exemple un Marecage) qui contient ce noeud, ou None
+        self.zone = None
+
+    def estAccessible(self, fourmi):
+        """En plus des règles de Racine, la zone du noeud doit avoir de la place."""
+        if not super().estAccessible(fourmi):
+            return False
+        return self.zone is None or self.zone.peut_entrer(fourmi)

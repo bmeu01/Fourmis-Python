@@ -94,5 +94,5 @@ class Arete(Racine):
     def augmenter_taux_acide(self, coef_acide=COEF_ACIDE):
         super().augmenter_taux_acide(self._coef_acide_effectif(coef_acide))
 
-    def contaminer(self, coef_acide=COEF_ACIDE):
-        super().contaminer(self._coef_acide_effectif(coef_acide))
+    def contaminer(self, coef_acide=COEF_ACIDE, equipe=None):
+        super().contaminer(self._coef_acide_effectif(coef_acide), equipe)

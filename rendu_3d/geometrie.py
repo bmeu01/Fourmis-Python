@@ -25,6 +25,12 @@ TALUS = 0.03  # largeur de la pente douce au bord d'un chemin (plus 40 % de sa d
 PROFONDEUR_CHEMIN = 0.02
 PROFONDEUR_SALLE = {"VIDE": 0.03, "NOURRITURE": 0.028, "NID": 0.042}
 
+# Le marécage : une mare peu profonde autour de ses salles et de ses tunnels
+MARGE_MARE_SALLE = 0.22  # l'eau dépasse le creux d'une salle de cette distance
+MARGE_MARE_TUNNEL = 0.2  # demi-largeur de l'eau le long d'un tunnel du marécage
+FOND_MARE = -0.024  # le sable entre les chemins descend jusque-là dans la mare
+NIVEAU_EAU = -0.01  # hauteur de la surface de l'eau
+
 BORD_DIORAMA = 0.55  # sable autour du graphe, jusqu'au bord du diorama
 EPAISSEUR_TERRE = 0.28  # épaisseur du bloc de sable, visible sur les côtés
 SOCLE = 0.38  # hauteur du socle en bois
@@ -100,6 +106,7 @@ class Salle:
         self.equipe = donnees.get("nom_equipe")
         self.rayon = RAYON_SALLE  # rayon du creux, jusqu'en haut de sa pente
         self.tunnels = []
+        self.marecage = None  # la Mare qui contient cette salle, s'il y en a une
 
     @property
     def point(self):
@@ -152,6 +159,38 @@ class Tunnel:
         return a + (b - a) * reste, b - a
 
 
+class Mare:
+    """Un marécage du JSON ("zones"), en 3D : ses salles et ses tunnels internes."""
+
+    def __init__(self, donnees, salles):
+        self.id = donnees["id"]
+        self.nom = donnees.get("nom", "Marécage")
+        self.capacite = int(donnees.get("capacite_max", 10))
+        self.salles = salles
+        for salle in salles:
+            salle.marecage = self
+        # Les tunnels dont les deux bouts sont dans le marécage
+        self.tunnels = sorted({t for s in salles for t in s.tunnels
+                               if t.depart in salles and t.arrive in salles}, key=lambda t: t.id)
+
+    def distance(self, X, Y):
+        """Distance au bord de l'eau (négative dans l'eau), pour une grille (X, Y)."""
+        X, Y = np.asarray(X, dtype=float), np.asarray(Y, dtype=float)
+        d = np.full(X.shape, np.inf)
+        for salle in self.salles:
+            np.minimum(d, np.hypot(X - salle.x, Y - salle.y) - (salle.rayon + MARGE_MARE_SALLE), out=d)
+        for tunnel in self.tunnels:
+            chemin = tunnel.chemin[:: max(1, len(tunnel.chemin) // 40)]
+            np.minimum(d, _distance_au_chemin(X, Y, chemin) - MARGE_MARE_TUNNEL, out=d)
+        return d
+
+    def limites(self, marge=0.0):
+        xs = [s.x for s in self.salles]
+        ys = [s.y for s in self.salles]
+        bord = max(s.rayon for s in self.salles) + MARGE_MARE_SALLE + marge
+        return min(xs) - bord, max(xs) + bord, min(ys) - bord, max(ys) + bord
+
+
 class Disposition:
     """Les salles et les tunnels du graphe, en mètres, prêts à être construits."""
 
@@ -188,6 +227,13 @@ class Disposition:
         self._dimensionner()
         for tunnel in self.tunnels:
             self._tracer(tunnel)
+
+        # Les zones spéciales du JSON : seulement les marécages pour l'instant
+        self.marecages = []
+        for d in donnees.get("zones", []):
+            salles = [self.salles_par_id[i] for i in d.get("noeuds", []) if i in self.salles_par_id]
+            if d.get("type_zone") == "MARECAGE" and salles:
+                self.marecages.append(Mare(d, salles))
 
     # Conversion entre les pixels de l'éditeur et les mètres de Blender
     def vers_monde(self, x, y):
@@ -335,6 +381,18 @@ class Relief:
         # Le fond des chemins est tassé par les fourmis : presque plat
         self.Z = dunes * (1.0 - 0.8 * self.fond) - self.creux + self.rebord
 
+        # Le marécage : une cuvette douce remplie d'eau, du sable mouillé autour
+        self.ecart_chemins_ = self.ecart_.copy()  # sans la mare : pour poser les nénuphars
+        self.mouille = np.zeros(X.shape)
+        for mare in dispo.marecages:
+            zone = self._fenetre(*mare.limites(0.3))
+            d = mare.distance(X[zone], Y[zone])
+            part = lisse(0.06, -0.1, d)
+            self.Z[zone] = self.Z[zone] * (1.0 - part) + np.minimum(self.Z[zone], FOND_MARE) * part
+            np.maximum(self.mouille[zone], lisse(0.2, -0.02, d), out=self.mouille[zone])
+            # Le décor (rochers, herbe...) reste hors de l'eau
+            np.minimum(self.ecart_[zone], d - 0.02, out=self.ecart_[zone])
+
     def _fenetre(self, xmin, xmax, ymin, ymax):
         i0 = max(0, int((xmin - self.x0) / self.pas))
         i1 = min(self.nx, int((xmax - self.x0) / self.pas) + 2)
@@ -372,6 +430,10 @@ class Relief:
         """Distance au bord creusé le plus proche ; -1 hors du diorama."""
         return self._lire(self.ecart_, x, y, -1.0)
 
+    def ecart_chemins(self, x, y):
+        """Comme ecart(), mais sans tenir compte du marécage."""
+        return self._lire(self.ecart_chemins_, x, y, -1.0)
+
     def distance_au_bord(self, x, y):
         """Distance au bord du diorama (négative dehors)."""
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
@@ -403,7 +465,8 @@ class Relief:
         quads = np.column_stack([indices[:-1, :-1].ravel(), indices[:-1, 1:].ravel(),
                                  indices[1:, 1:].ravel(), indices[1:, :-1].ravel()])
         sommets = np.column_stack([self.X.ravel(), self.Y.ravel(), self.Z.ravel()])
-        return sommets, quads, {"chemin": self.fond.ravel(), "rebord": (self.rebord / 0.005).ravel()}
+        return sommets, quads, {"chemin": self.fond.ravel(), "rebord": (self.rebord / 0.005).ravel(),
+                                "mouille": self.mouille.ravel()}
 
     def tranche(self):
         """Les quatre côtés du bloc de sable, coupés net jusqu'au socle."""

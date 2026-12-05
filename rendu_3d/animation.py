@@ -11,7 +11,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from rendu_3d import materiaux
+from rendu_3d import fourmis_debout, materiaux
 from rendu_3d.construction import _angle_libre, ruban_le_long, tube_le_long
 from rendu_3d.outils_blender import (
     PREFIXE,
@@ -187,9 +187,12 @@ def trajectoire(numero, infos, dispo, relief, nombre_images):
         lisse = np.convolve(np.pad(valeurs, 2, mode="edge"), noyau / noyau.sum(), mode="valid")
         valeurs[:] = np.where(visible > 0, lisse, valeurs)
     dos = np.where(vivante > 0, 0.0, 1.0) * visible
+    pas, marche = fourmis_debout.phase_de_marche(x, y, visible)
     return {
-        "x": x, "y": y, "z": relief.hauteur(x, y) + Z_FOURMI + dos * 0.012 * ECHELLE_FOURMI,
-        "cap": np.unwrap(cap), "dos": dos * np.pi, "visible": visible, "porte": porte,
+        "x": x, "y": y, "z": relief.hauteur(x, y) + Z_FOURMI + dos * fourmis_debout.HAUTEUR_MORTE,
+        # Morte, elle tombe en arrière, couchée sur le dos
+        "cap": np.unwrap(cap), "dos": -dos * np.pi / 2, "visible": visible, "porte": porte,
+        "pas": pas, "marche": marche * (1 - dos),
     }
 
 
@@ -204,10 +207,9 @@ def numeros_equipes(dispo):
 def creer_fourmis(liste, dispo, col):
     """Crée un objet par fourmi : [(type, id du nid), ...] -> [objets]."""
     equipes = numeros_equipes(dispo)
-    yeux = materiaux.uni("Yeux", (0.01, 0.01, 0.012), 0.1)
-    casque = materiaux.uni("Casque_pompier", (0.95, 0.62, 0.02), 0.35)
+    equipement = fourmis_debout.materiaux_equipement()
     sommets, triangles = gabarit_sphere(1)
-    graine_me = maillage("Graine_portee", sommets * np.array([0.005, 0.0035, 0.003]), triangles)
+    graine_me = maillage("Graine_portee", sommets * np.array([0.011, 0.008, 0.007]), triangles)
     graine_me.materials.append(materiaux.uni("Graine_portee", (0.85, 0.8, 0.68), 0.45))
     maillages = {}
     objets = []
@@ -215,17 +217,16 @@ def creer_fourmis(liste, dispo, col):
         equipe = equipes.get(id_nid, 0)
         corps = materiaux.fourmi(equipe)
         if type_fourmi not in maillages:
-            maillages[type_fourmi] = maillage_fourmi(type_fourmi, [corps, yeux, casque])
-        fourmi = objet(PREFIXE + f"Fourmi_{numero + 1:03d}_{type_fourmi.lower()}", maillages[type_fourmi], col)
-        fourmi.material_slots[0].link = "OBJECT"
-        fourmi.material_slots[0].material = corps
+            maillages[type_fourmi] = fourmis_debout.pieces(type_fourmi, [corps] + equipement)
+        fourmi = fourmis_debout.creer(f"Fourmi_{numero + 1:03d}_{type_fourmi.lower()}", type_fourmi,
+                                      maillages[type_fourmi], corps, col)
         fourmi["equipe"] = equipe + 1
         fourmi["type"] = type_fourmi
+        # La graine portée est tenue au-dessus de la tête
         graine = objet(PREFIXE + f"Graine_portee_{numero + 1:03d}", graine_me, col)
         graine.parent = fourmi
-        echelle = TAILLES.get(type_fourmi, 1.0) * ECHELLE_FOURMI
-        graine.location = (0.026 * echelle, 0.0, 0.009 * echelle)
-        graine.scale = (ECHELLE_FOURMI,) * 3
+        taille = fourmis_debout.TAILLES.get(type_fourmi, 1.0)
+        graine.location = (0.008 * taille, 0.0, 0.142 * taille)
         fourmi["graine"] = graine.name
         objets.append(fourmi)
     return objets
@@ -239,16 +240,17 @@ def animer_fourmis(enreg, dispo, relief, col):
         t = trajectoire(numero, infos, dispo, relief, nombre)
         for index, cle in enumerate(("x", "y", "z")):
             courbe(fourmi, "location", index, images, t[cle])
-        courbe(fourmi, "rotation_euler", 0, images, t["dos"])
+        courbe(fourmi, "rotation_euler", 1, images, t["dos"])
         courbe(fourmi, "rotation_euler", 2, images, t["cap"])
+        courbe(fourmi, '["pas"]', 0, images, t["pas"])
+        courbe(fourmi, '["marche"]', 0, images, t["marche"])
         cles, valeurs = cles_aux_changements(t["visible"], transition=0)
         for index in range(3):
             courbe(fourmi, "scale", index, np.array(cles) + 1, valeurs, "CONSTANT")
         graine = bpy.data.objects[fourmi["graine"]]
         cles, valeurs = cles_aux_changements(t["porte"], transition=0)
         for index in range(3):
-            courbe(graine, "scale", index, np.array(cles) + 1,
-                   np.array(valeurs) * ECHELLE_FOURMI, "CONSTANT")
+            courbe(graine, "scale", index, np.array(cles) + 1, valeurs, "CONSTANT")
 
 
 def placer_cameras(enreg, dispo, col):
@@ -273,7 +275,8 @@ def placer_cameras(enreg, dispo, col):
     suivi = bpy.data.objects.new(PREFIXE + "Camera_suivi", donnees)
     autre = bpy.data.objects.get(PREFIXE + "Camera")
     (autre.users_collection[0] if autre is not None else col).objects.link(suivi)
-    suivi.location = (0.0, -0.45, 0.55)  # derrière et au-dessus de la fourmi
+    donnees.lens = 24
+    suivi.location = (0.0, -0.4, 0.22)  # à hauteur de fourmi, juste derrière
     position = suivi.constraints.new("COPY_LOCATION")
     position.target = fourmi
     position.use_offset = True

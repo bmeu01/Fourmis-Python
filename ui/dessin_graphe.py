@@ -40,6 +40,13 @@ RAYON_JAUGE = 23  # l'arc autour d'une source montre le stock qui reste
 RAYON_ATTENTE = 16  # distance entre le centre du nid et une fourmi en attente
 VITESSE_PATTES = 0.9  # avance du mouvement des pattes à chaque image
 
+# Le marécage : l'eau change de couleur quand il se remplit de fourmis.
+# Chaque palier : (taux de remplissage, couleur de l'eau)
+COULEURS_EAU = ((0.0, (43, 108, 176)), (0.75, (122, 143, 46)), (1.0, (150, 60, 30)))
+RAYON_EAU = 62  # pixels autour d'un noeud du marécage
+LARGEUR_EAU = 85  # pixels de large le long d'un tunnel du marécage
+MARGE_DESSIN = 60  # pixels laissés autour du graphe quand on fait défiler
+
 
 class DessinGraphe(tk.Canvas):
     """Un Canvas tkinter qui sait dessiner la fourmilière.
@@ -55,6 +62,7 @@ class DessinGraphe(tk.Canvas):
         self.positions = positions  # {noeud: (x, y)}
         self.traits = {}  # {(arete, type de phéromone): trait dessiné}
         self.sources = {}  # {source de nourriture: (cercle, jauge, texte)}
+        self.eaux = {}  # {marécage: (formes de l'eau, texte du compteur)}
         self.sprites = {}  # {fourmi: SpriteFourmi}
         self.angles = {}  # {fourmi: direction dans laquelle elle regarde}
         self.compteur_images = 0
@@ -70,8 +78,13 @@ class DessinGraphe(tk.Canvas):
         self.delete("graphe")
         self.traits.clear()
         self.sources.clear()
+        self.eaux.clear()
 
-        # Les arêtes viennent en premier : les noeuds passent ainsi par-dessus
+        # L'eau des marécages passe sous tout le reste
+        for zone in self.graph.zones:
+            self._dessiner_marecage(zone)
+
+        # Les arêtes viennent ensuite : les noeuds passent ainsi par-dessus
         for arete in self.graph.aretes:
             self._dessiner_arete(arete)
 
@@ -80,6 +93,12 @@ class DessinGraphe(tk.Canvas):
 
         self.afficher_nuage()
         self.tag_raise("fourmi")  # les fourmis restent au-dessus du graphe
+
+        # Les barres de défilement couvrent tout le graphe, même s'il est grand
+        if self.positions:
+            largeur = max(x for x, _ in self.positions.values()) + MARGE_DESSIN
+            hauteur = max(y for _, y in self.positions.values()) + MARGE_DESSIN
+            self.configure(scrollregion=(0, 0, largeur, hauteur))
 
     def _dessiner_arete(self, arete):
         x1, y1 = self.positions[arete.depart]
@@ -119,6 +138,52 @@ class DessinGraphe(tk.Canvas):
                 state=tk.HIDDEN,
                 tags="graphe",
             )
+
+    # ---------- Le marécage ----------
+
+    def _dessiner_marecage(self, zone):
+        """Dessine une flaque d'eau sous les noeuds et les tunnels du marécage.
+
+        La flaque est faite de cercles (sur les noeuds) et de traits très épais
+        (le long des tunnels) de la même couleur : ensemble, ils forment une mare.
+        """
+        formes = []
+        for arete in zone.aretes_internes():
+            x1, y1 = self.positions[arete.depart]
+            x2, y2 = self.positions[arete.arrive]
+            formes.append(self.create_line(
+                x1, y1, x2, y2, width=LARGEUR_EAU, capstyle=tk.ROUND, tags="graphe"
+            ))
+        for noeud in zone.liste_noeuds:
+            x, y = self.positions[noeud]
+            r = RAYON_EAU
+            formes.append(self.create_oval(
+                x - r, y - r, x + r, y + r, width=0, tags="graphe"
+            ))
+
+        # Le compteur s'écrit au-dessus du noeud le plus haut
+        x_haut, y_haut = min((self.positions[n] for n in zone.liste_noeuds), key=lambda p: p[1])
+        texte = self.create_text(
+            x_haut, y_haut - RAYON_EAU - 14, fill=BLANC,
+            font=("Segoe UI", 11, "bold"), tags="graphe",
+        )
+        self.eaux[zone] = (formes, texte)
+        self._actualiser_marecage(zone)
+
+    def _actualiser_marecage(self, zone):
+        """Change la couleur de l'eau et le compteur selon le remplissage."""
+        formes, texte = self.eaux[zone]
+        couleur = couleur_eau(zone.taux_remplissage())
+        for forme in formes:
+            # Un trait se colore avec "fill", un cercle aussi : même réglage
+            self.itemconfig(forme, fill=couleur)
+
+        message = f"{zone.nom} {zone.nombre_fourmis()}/{zone.capacite_max}"
+        if zone.taux_remplissage() >= 1:
+            message += "  Plein !"
+        elif zone.bientot_plein():
+            message += "  Bientôt plein !"
+        self.itemconfig(texte, text=message, fill=OR if zone.bientot_plein() else BLANC)
 
     def couleur_equipe(self, nid):
         # "%" recommence la liste des couleurs s'il y a plus de nids que de couleurs
@@ -196,6 +261,8 @@ class DessinGraphe(tk.Canvas):
         self._actualiser_pheromones()
         for source in self.sources:
             self._actualiser_source(source)
+        for zone in self.eaux:
+            self._actualiser_marecage(zone)
         self._actualiser_fourmis()
         self.afficher_nuage()
 
@@ -346,3 +413,18 @@ class DessinGraphe(tk.Canvas):
 
         # La fourmi garde la direction qu'elle avait en arrivant
         return x, y, self.angles.get(fourmi, 0.0)
+
+
+def couleur_eau(taux):
+    """Mélange les couleurs de COULEURS_EAU selon le taux de remplissage (0 à 1).
+
+    Renvoie une couleur tkinter comme "#2b6cb0".
+    """
+    for (taux_a, couleur_a), (taux_b, couleur_b) in zip(COULEURS_EAU, COULEURS_EAU[1:]):
+        if taux <= taux_b:
+            t = (taux - taux_a) / (taux_b - taux_a)  # de 0 à 1 entre les deux paliers
+            break
+    else:
+        t = 1.0  # au-delà du dernier palier
+    rouge, vert, bleu = (round(a + (b - a) * t) for a, b in zip(couleur_a, couleur_b))
+    return f"#{rouge:02x}{vert:02x}{bleu:02x}"

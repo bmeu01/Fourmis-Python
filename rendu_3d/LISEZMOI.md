@@ -13,15 +13,38 @@ maquette de sable posée sur un socle en bois.
   - des champignons crème mouchetés de rose et des bouquets de champignons corail ;
   - des touffes d'herbe vert tendre ;
   - quelques racines vernies qui font une arche au-dessus des chemins.
+- **Le monde miniature :**
+  - de **grandes arches** au-dessus des chemins : arches de pierres moussues (avec de la mousse qui pend et
+    des gouttes de rosée), racines torsadées couvertes de lierre, branches mortes avec des champignons en
+    console. Elles sont assez hautes pour que les fourmis passent dessous, et leurs pieds restent hors des
+    chemins ;
+  - des **bouquets de champignons lumineux** (turquoise, vert ou bleu) qui éclairent le sable autour d'eux ;
+  - des **lucioles** qui flottent et clignotent chacune à son rythme ;
+  - une **lumière de fin d'après-midi**, chaude et rasante, et une **brume légère** au ras du sable.
+
+  - et plein de petits détails à découvrir de près : grains de sable, plaques de mousse, feuilles mortes,
+    brindilles, trèfles, petites fleurs, glands, fougères miniatures, coccinelles et escargots.
 
   Le décor ne bouche jamais un chemin ni une salle.
+- **Le marécage :** au milieu du plateau, une mare peu profonde recouvre les salles et les tunnels du marécage.
+  - Des roseaux et des massettes poussent sur la boue sombre du bord.
+  - Des nénuphars, parfois fleuris, flottent entre les chemins, jamais au-dessus des fourmis.
+  - **La couleur de l'eau montre le remplissage** : bleue quand le marécage est vide, olive quand il est bientôt
+    plein (75 %), brun-rouge quand il est plein. Le compteur « Marécage : 6 / 8 fourmis » s'affiche avec les
+    autres chiffres.
+- **Les fourmis** marchent debout, sur deux pattes, avec quatre bras. Leurs jambes et leurs bras se balancent quand
+  elles avancent, et elles portent les graines au-dessus de la tête. On les reconnaît tout de suite :
+  - **exploratrice** : une fourmi toute simple ;
+  - **pompier** : un masque à gaz, et sur le dos un réservoir jaune avec un canon qui aspire l'acide ;
+  - **guerrière** : un casque militaire, une cartouchière et des grenades attachées sur le dos.
 - **La simulation :** les fourmis, l'acide, les phéromones et la nourriture suivent la **vraie** simulation du projet
   (`MoteurSimulation`).
 - **En option :** la case *Prairie et forêt autour* pose le diorama dans l'herbe, avec des arbres, une mare et une
   forêt au loin. Sinon, il est sur une table, éclairé comme dans un atelier.
 
-Le rendu 3D lui-même n'écrit que dans ce dossier. Les seuls changements dans `model/` et `simulation/` sont les
-corrections demandées : la liste des fourmis est rangée dans `Racine`, et l'acide ne descend plus sous 0.
+Le rendu 3D lui-même n'écrit que dans ce dossier. Les changements dans `model/` et `simulation/` sont ceux
+demandés : la liste des fourmis est rangée dans `Racine`, l'acide ne descend plus sous 0, et le marécage
+(`model/marecage.py`) est une vraie zone du modèle.
 
 ## Lancer
 
@@ -111,6 +134,24 @@ temps réel, comme la fenêtre tkinter :
 | `quantite` (nourriture) | taille du tas de graines, qui diminue quand les fourmis en prennent |
 | `taux_acide` pendant la simulation | densité du nuage vert dans la salle ou le chemin, plus une lueur verte |
 | phéromones d'une arête | trace dorée ou bleue au fond du chemin |
+| `zones` avec `type_zone: "MARECAGE"` | une mare sur ses salles (`noeuds`) et les tunnels entre elles |
+| remplissage du marécage pendant la simulation | couleur de l'eau (bleu → olive → brun-rouge) |
+
+Un marécage s'écrit dans la liste `"zones"` du JSON, à côté de `"noeuds"` et `"aretes"` :
+
+```json
+"zones": [
+  {
+    "id": "00000000-0000-0000-0000-000000002001",
+    "type_zone": "MARECAGE",
+    "nom": "Marécage",
+    "capacite_max": 8,
+    "noeuds": ["<id d'une salle>", "<id d'une autre salle>"]
+  }
+]
+```
+
+`capacite_max` est le nombre de fourmis accepté dans tout le marécage, les deux équipes ensemble.
 
 La taille du diorama suit aussi le graphe : il y a toujours la même bande de sable entre les salles et le bord.
 
@@ -149,6 +190,9 @@ Clique ensuite sur **Reconstruire depuis les repères**. Tout est recalculé :
 
 Le résultat reste donc propre même après beaucoup de changements.
 
+Les marécages ne sont pas des repères : la reconstruction reprend ceux du dernier JSON généré. Une salle
+supprimée sort aussi de son marécage.
+
 **Enregistrer le graphe en JSON** écrit le résultat dans `rendu_3d/graphe_blender.json`, que l'éditeur tkinter sait rouvrir.
 
 ## Réglages du panneau
@@ -170,7 +214,8 @@ Le résultat reste donc propre même après beaucoup de changements.
 | `FM_Camera` | tout le diorama en biais, socle compris (caméra active) |
 | `FM_Camera_dessus` | vue de dessus orthographique, comme l'interface 2D |
 | `FM_Camera_proche` | gros plan sur un nid |
-| `FM_Camera_suivi` | suit une exploratrice |
+| `FM_Camera_arche` | au ras du sable, devant une grande arche, avec un fond flou |
+| `FM_Camera_suivi` | suit une exploratrice, à hauteur de fourmi |
 | `FM_Camera_univers` | seulement avec la prairie : le diorama dans l'herbe, les arbres, la forêt au loin |
 
 Pour changer de caméra : clic droit sur la caméra → *Définir comme caméra active* (Ctrl+Num0).
@@ -189,6 +234,10 @@ Pour changer de caméra : clic droit sur la caméra → *Définir comme caméra 
 | `direct.py` | le mode en direct : le moteur tourne dans Blender et la 3D le suit |
 | `construction.py` | bloc de sable, socle, nids, nourriture, flèches, repères, lumière, caméras |
 | `decor.py` | le décor du diorama : rochers et cailloux moussus, champignons, herbe, racines en arche |
+| `merveilles.py` | les grandes arches, les champignons lumineux, les lucioles et la rosée |
+| `details.py` | les petits détails : feuilles mortes, fleurs, trèfles, glands, coccinelles, escargots… |
+| `fourmis_debout.py` | les fourmis debout (pompier, guerrière, exploratrice) et leur marche |
+| `marecage_3d.py` | le marécage : l'eau qui change de couleur, les roseaux, les massettes et les nénuphars |
 | `nature.py` | la prairie facultative : herbe, fleurs, arbres, mare, forêt lointaine, papillons |
 | `animation.py` | fourmis, nuages d'acide, traces de phéromones, tas de nourriture |
 | `materiaux.py` | matériaux (sable, bois, mousse, racine vernie, fourmis, acide…), lumière d'atelier et ciel |

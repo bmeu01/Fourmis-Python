@@ -13,7 +13,7 @@ import math
 
 import bpy
 
-from rendu_3d import animation
+from rendu_3d import animation, fourmis_debout, marecage_3d
 from rendu_3d.enregistrement import choisir_sources, creer_moteur, etat_de, pheromones, statistiques
 from rendu_3d.geometrie import Disposition, Relief
 from rendu_3d.outils_blender import PREFIXE
@@ -44,9 +44,11 @@ class SimulationDirecte:
                                   and "graine" in o), key=lambda o: o.name)
         self.fourmis_sim = list(self.graph.fourmis)  # même ordre que l'enregistrement
         self.poses = [animation.Pose(i) for i in range(len(self.fourmis_3d))]
+        self.derniers = [None] * len(self.fourmis_3d)  # pour faire avancer les pas
         self.nuages = {o["id_graphe"]: o for o in objets if o.name.startswith(PREFIXE + "Acide_") and "id_graphe" in o}
         self.pistes = {o["id_graphe"]: o for o in objets if o.name.startswith(PREFIXE + "Piste_") and "id_graphe" in o}
         self.tas = {o["id_graphe"]: o for o in objets if o.name.startswith(PREFIXE + "Nourriture_") and "id_graphe" in o}
+        self.eaux = {o["zone_id"]: o for o in objets if o.name.startswith(PREFIXE + "Eau_") and "zone_id" in o}
         self.col_acide = bpy.data.collections.get("Acide") or bpy.context.scene.collection
         self.crees = []
         self.actions = []
@@ -57,7 +59,7 @@ class SimulationDirecte:
 
     def _mettre_animations_de_cote(self):
         a_figer = list(self.fourmis_3d) + list(self.nuages.values()) + list(self.pistes.values())
-        a_figer += list(self.tas.values())
+        a_figer += list(self.tas.values()) + list(self.eaux.values())
         for fourmi in self.fourmis_3d:
             graine = bpy.data.objects.get(fourmi["graine"])
             if graine is not None:
@@ -114,16 +116,24 @@ class SimulationDirecte:
 
     def mettre_a_jour(self):
         presentes = set(self.graph.fourmis)
-        for obj, pose, fourmi in zip(self.fourmis_3d, self.poses, self.fourmis_sim):
+        for numero, (obj, pose, fourmi) in enumerate(zip(self.fourmis_3d, self.poses, self.fourmis_sim)):
             etat = etat_de(fourmi) if fourmi in presentes else None
             x, y, cap, visible, vivante, porte = pose.placer(etat, self.dispo)
             sable = float(self.relief.hauteur(x, y))
-            obj.location = (x, y, sable + animation.Z_FOURMI + (0.0 if vivante else 0.012 * animation.ECHELLE_FOURMI))
-            obj.rotation_euler = (0.0 if vivante else math.pi, 0.0, cap)
+            obj.location = (x, y, sable + animation.Z_FOURMI + (0.0 if vivante else fourmis_debout.HAUTEUR_MORTE))
+            obj.rotation_euler = (0.0, 0.0 if vivante else -math.pi / 2, cap)
             obj.scale = (1.0,) * 3 if visible else (0.0,) * 3
+            # Les jambes et les bras suivent la distance parcourue
+            avant = self.derniers[numero]
+            pas = min(math.dist(avant, (x, y)), 0.03) if avant is not None and visible else 0.0
+            self.derniers[numero] = (x, y)
+            obj["pas"] = obj.get("pas", 0.0) + pas / fourmis_debout.FOULEE * 2 * math.pi
+            en_marche = 1.0 if pas > 1e-4 and vivante else 0.0
+            obj["marche"] = 0.75 * obj.get("marche", 0.0) + 0.25 * en_marche
+            obj.update_tag()
             graine = bpy.data.objects.get(obj["graine"])
             if graine is not None:
-                graine.scale = (animation.ECHELLE_FOURMI if porte else 0.0,) * 3
+                graine.scale = (1.0 if porte else 0.0,) * 3
         for obj in self.fourmis_3d[len(self.fourmis_sim):]:
             obj.scale = (0.0,) * 3  # plus de fourmis en 3D que dans la simulation
 
@@ -141,6 +151,10 @@ class SimulationDirecte:
                 piste["ph_nourriture"], piste["ph_deplacement"] = pheromones(arete)
                 piste.update_tag()
         self.stats = statistiques(self.graph, self.temps, self.quantite_depart)
+        for identifiant, _nom, _n, _cap, taux in self.stats.get("marecages", []):
+            eau = self.eaux.get(identifiant)
+            if eau is not None:
+                marecage_3d.regler_eau(eau, taux)
 
     def _acide(self, identifiant, taux, salle):
         nuage = self.nuages.get(identifiant)
@@ -179,7 +193,19 @@ def lignes_infos(stats, en_direct=False):
         f"Acide : {stats['salles_acides']} salles, {stats['tunnels_acides']} tunnels   "
         f"(taux max {stats['acide_max'] * 100:.0f} %)",
         "Traces dorées : phéromones vers la nourriture   ·   bleues : exploration",
-    ]
+    ] + [_texte_marecage(m) for m in stats.get("marecages", [])]
+
+
+def _texte_marecage(marecage):
+    _id, nom, nombre, capacite, taux = marecage
+    if taux >= 1:
+        alerte = "   PLEIN !"
+    elif taux >= 0.75:
+        alerte = "   bientôt plein !"
+    else:
+        alerte = ""
+    return f"{nom} : {nombre} / {capacite} fourmis{alerte}"
+
 
 
 def ligne_unique(stats):
@@ -190,5 +216,6 @@ def ligne_unique(stats):
     return (f"t = {stats['t']:.0f} s  ·  {stats['vivantes']} fourmis  ·  "
             f"{stats['portent']} graines portées  ·  nourriture {stats['nourriture']:.0f}/"
             f"{stats['nourriture_depart']:.0f}  ·  acide : {stats['salles_acides']} salles, "
-            f"{stats['tunnels_acides']} tunnels")
+            f"{stats['tunnels_acides']} tunnels"
+            + "".join(f"  ·  {_texte_marecage(m)}" for m in stats.get("marecages", [])))
 

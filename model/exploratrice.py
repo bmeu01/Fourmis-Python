@@ -70,6 +70,15 @@ class Exploratrice(Fourmis):
 
         self.sEngager(destination)
 
+    def marcherAuHasard(self):
+        """Comme toutes les fourmis, mais elle retient son chemin pour rentrer."""
+        aretes = self.aretesPraticables()
+        if aretes:
+            destination = random.choice(aretes)
+            # oublierBoucle() effacera les allers-retours à l'arrivée
+            self.chemin.append((self.position, destination))
+            self.sEngager(destination)
+
     def choisirArete(self, aretes):
         """Renvoie une des arêtes, choisie d'après les phéromones et le hasard."""
         # La fourmi évite le demi-tour, sauf dans un cul-de-sac

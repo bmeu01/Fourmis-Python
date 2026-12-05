@@ -422,12 +422,21 @@ def construire_eclairage(dispo, relief, col, prairie=False):
         soleil.rotation_euler = (math.radians(90.0 - materiaux.SOLEIL_ELEVATION), 0.0,
                                  math.radians(materiaux.SOLEIL_AZIMUT))
     else:
-        # Lumière d'atelier : chaude, douce, venue de l'arrière gauche
+        # Lumière de fin d'après-midi : chaude, rasante, venue de l'arrière gauche.
+        # Elle allonge les ombres et passe sous les arches à travers la brume.
         materiaux.studio()
-        soleil_donnees.energy = 3.2
-        soleil_donnees.color = (1.0, 0.9, 0.78)
-        soleil_donnees.angle = math.radians(7.0)
-        soleil.rotation_euler = (math.radians(42.0), 0.0, math.radians(-150.0))
+        soleil_donnees.energy = 3.8
+        soleil_donnees.color = (1.0, 0.8, 0.58)
+        soleil_donnees.angle = math.radians(3.0)
+        soleil.rotation_euler = (math.radians(63.0), 0.0, math.radians(-145.0))
+        # Une lumière bleutée et douce de l'autre côté : les ombres ne sont pas noires
+        ciel_donnees = bpy.data.lights.new(PREFIXE + "Lumiere_ciel", "SUN")
+        ciel_donnees.energy = 0.6
+        ciel_donnees.color = (0.6, 0.75, 1.0)
+        ciel_donnees.angle = math.radians(30.0)
+        ciel = objet(PREFIXE + "Lumiere_ciel", ciel_donnees, col)
+        ciel.rotation_euler = (math.radians(35.0), 0.0, math.radians(40.0))
+        _brume_du_diorama(relief, col)
 
     x0, x1, y0, y1 = relief.x0, relief.x1, relief.y0, relief.y1
     centre = Vector(((x0 + x1) / 2, (y0 + y1) / 2, -0.08))
@@ -444,7 +453,7 @@ def construire_eclairage(dispo, relief, col, prairie=False):
     distance = _cadrer(camera, cam_donnees, coins)
     cam_donnees.dof.use_dof = True
     cam_donnees.dof.focus_distance = distance
-    cam_donnees.dof.aperture_fstop = 5.6  # un léger flou devant et derrière : effet maquette
+    cam_donnees.dof.aperture_fstop = 1.0  # flou devant et derrière : l'effet « maquette » d'un monde miniature
     cam_donnees.clip_end = 400
 
     # Caméra de dessus : la même vue que l'éditeur tkinter
@@ -481,7 +490,50 @@ def construire_eclairage(dispo, relief, col, prairie=False):
     _regarder(proche, cible)
     proche_donnees.dof.focus_distance = (proche.location - cible).length
 
+    _camera_arche(relief, col)
     bpy.context.scene.camera = camera
+    return camera
+
+
+def _brume_du_diorama(relief, col):
+    """Une boîte de brume légère posée sur le sable : plus épaisse au ras du sol."""
+    from rendu_3d.outils_blender import maillage
+
+    x0, x1, y0, y1 = relief.x0, relief.x1, relief.y0, relief.y1
+    bas, haut = -0.03, 0.55
+    sommets = np.array([(x, y, z) for z in (bas, haut) for y in (y0, y1) for x in (x0, x1)])
+    faces = np.array([(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)])
+    me = maillage("Brume", sommets, faces, lisse=False)
+    me.materials.append(materiaux.brume())
+    brume = objet(PREFIXE + "Brume", me, col)
+    brume.hide_select = True
+    return brume
+
+
+def _camera_arche(relief, col):
+    """Une caméra au ras du sable, devant la première grande arche, avec un fond flou."""
+    arche = next((o for o in bpy.data.objects if o.name.startswith((PREFIXE + "Arche_pierre_",
+                                                                     PREFIXE + "Racine_torsadee_"))), None)
+    if arche is None:
+        return None
+    coins = [arche.matrix_world @ Vector(c) for c in arche.bound_box]
+    cible = sum(coins, Vector()) / 8
+    direction = Vector((*arche["direction_chemin"], 0.0)) if "direction_chemin" in arche else None
+    if direction is None:
+        # Arche de pierres : on regarde le long du chemin, perpendiculaire à l'arche
+        largeur = max(coins, key=lambda v: v.x).x - min(coins, key=lambda v: v.x).x
+        profondeur = max(coins, key=lambda v: v.y).y - min(coins, key=lambda v: v.y).y
+        direction = Vector((0.0, 1.0, 0.0)) if largeur > profondeur else Vector((1.0, 0.0, 0.0))
+    donnees = bpy.data.cameras.new(PREFIXE + "Camera_arche")
+    donnees.lens = 28
+    donnees.dof.use_dof = True
+    donnees.dof.aperture_fstop = 2.2
+    camera = objet(PREFIXE + "Camera_arche", donnees, col)
+    sol = float(relief.hauteur(cible.x, cible.y))
+    camera.location = cible - direction.normalized() * 1.15
+    camera.location.z = sol + 0.16
+    _regarder(camera, Vector((cible.x, cible.y, sol + 0.2)))
+    donnees.dof.focus_distance = (camera.location - cible).length
     return camera
 
 

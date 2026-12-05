@@ -24,7 +24,7 @@ import bpy
 
 NOM_RACINE = "Fourmilière 3D"
 NOM_REPERES = "Graphe (repères)"
-SOUS_COLLECTIONS = ("Diorama", "Décor", "Prairie", "Fourmis", "Acide", "Phéromones", "Lumières et caméras")
+SOUS_COLLECTIONS = ("Diorama", "Décor", "Marécage", "Prairie", "Fourmis", "Acide", "Phéromones", "Lumières et caméras")
 
 
 # ---------- Où est le projet ? ----------
@@ -149,7 +149,15 @@ def lire_reperes():
                 "statut": "LIBRE", "double_sens": True, "largeur": 1.0,
                 "longueur": round(distance / PIXELS_PAR_LONGUEUR, 3),
             })
-    return {"noeuds": noeuds, "aretes": aretes}
+    # Les marécages ne sont pas des repères : on reprend ceux du dernier JSON généré,
+    # sans les salles qui ont été supprimées
+    ids = {d["id"] for d in noeuds}
+    zones = []
+    for zone in json.loads(scene.get("fourmiliere_zones", "[]")):
+        zone = dict(zone, noeuds=[i for i in zone.get("noeuds", []) if i in ids])
+        if zone["noeuds"]:
+            zones.append(zone)
+    return {"noeuds": noeuds, "aretes": aretes, "zones": zones}
 
 
 # ---------- La génération ----------
@@ -199,7 +207,7 @@ def generer(source="json"):
     arreter_direct()
     debut = time.time()
     _preparer_imports()
-    from rendu_3d import animation, construction, decor, geometrie, outils_blender
+    from rendu_3d import animation, construction, decor, geometrie, marecage_3d, outils_blender
     import numpy as np
 
     scene = bpy.context.scene
@@ -212,6 +220,7 @@ def generer(source="json"):
     scene["fourmiliere_graine"] = int(reglages.graine)
     scene["fourmiliere_centre_px"] = list(dispo.centre_px)
     scene["fourmiliere_json"] = chemin
+    scene["fourmiliere_zones"] = json.dumps(donnees.get("zones", []))
 
     rapport = []
     try:
@@ -254,6 +263,7 @@ def generer(source="json"):
     tas = construction.construire_salles(dispo, relief, cols["Diorama"], rng, equipes)
     construction.construire_sens_uniques(dispo, relief, cols["Diorama"])
     decor.construire_decor(dispo, relief, cols["Décor"], rng)
+    eaux = marecage_3d.construire_marecage(dispo, relief, cols["Marécage"], rng)
     if reglages.prairie:
         from rendu_3d import nature
 
@@ -272,6 +282,7 @@ def generer(source="json"):
         animation.animer_nourriture(enreg, tas)
         animation.placer_cameras(enreg, dispo, cols["Fourmis"])
         stats = enreg["stats"]
+        _animer_eaux(eaux, stats)
     # Les chiffres de chaque image, pour l'affichage (gardés dans le fichier .blend)
     scene["fourmiliere_stats"] = json.dumps(stats, separators=(",", ":"))
     _STATS_CACHE.clear()
@@ -285,6 +296,20 @@ def generer(source="json"):
     reglages.rapport = " | ".join(rapport)
     _vue_materiau()
     return reglages.rapport
+
+
+def _animer_eaux(eaux, stats):
+    """La couleur de l'eau de chaque marécage suit son remplissage, image par image."""
+    from rendu_3d.outils_blender import cles_aux_changements, courbe
+
+    for identifiant, eau in eaux.items():
+        valeurs = []
+        for image in stats:
+            taux = [m[4] for m in image.get("marecages", []) if m[0] == identifiant]
+            valeurs.append(taux[0] if taux else 0.0)
+        if valeurs:
+            images, cles = cles_aux_changements(valeurs, transition=8)
+            courbe(eau, '["remplissage"]', 0, [i + 1 for i in images], cles)
 
 
 def _poser_sous_le_diorama(col):

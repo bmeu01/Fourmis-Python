@@ -90,6 +90,7 @@ class MoteurSimulation:
         for fourmi in self.graph.fourmis:
             if fourmi.est_vivante:
                 fourmi.subirAcide(duree)
+                fourmi.passerLeTemps(duree)
                 self._avancer(fourmi, duree)
             else:
                 fourmi.temps_mort += duree

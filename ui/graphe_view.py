@@ -161,8 +161,26 @@ class GrapheView(tk.Frame):
         self.texte_info.pack(side=tk.TOP, fill=tk.X)
 
         self.zone_dessin = DessinGraphe(self, graph, positions)
+
+        # Le terrain est plus grand que la fenêtre : deux barres pour le parcourir
+        defiler_x = tk.Scrollbar(self, orient=tk.HORIZONTAL, command=self.zone_dessin.xview)
+        defiler_y = tk.Scrollbar(self, orient=tk.VERTICAL, command=self.zone_dessin.yview)
+        self.zone_dessin.configure(
+            xscrollcommand=defiler_x.set, yscrollcommand=defiler_y.set
+        )
+        defiler_x.pack(side=tk.BOTTOM, fill=tk.X)
+        defiler_y.pack(side=tk.RIGHT, fill=tk.Y)
         self.zone_dessin.pack(fill=tk.BOTH, expand=True)
         self.zone_dessin.bind("<Button-1>", self._clic)  # clic gauche
+        # La molette fait défiler (Maj + molette : de gauche à droite)
+        self.zone_dessin.bind(
+            "<MouseWheel>",
+            lambda e: self.zone_dessin.yview_scroll(-e.delta // 120, "units"),
+        )
+        self.zone_dessin.bind(
+            "<Shift-MouseWheel>",
+            lambda e: self.zone_dessin.xview_scroll(-e.delta // 120, "units"),
+        )
 
     def _redessiner(self):
         self.zone_dessin.afficher_graphe(self.noeud_depart)
@@ -211,7 +229,9 @@ class GrapheView(tk.Frame):
         self.zone_dessin.afficher_nuage()
 
     def _clic(self, evenement):
-        x, y = evenement.x, evenement.y
+        # canvasx/canvasy tiennent compte du défilement de la zone de dessin
+        x = self.zone_dessin.canvasx(evenement.x)
+        y = self.zone_dessin.canvasy(evenement.y)
         if self.mode_acide.get():
             self._poser_acide(x, y)
             return

@@ -25,6 +25,10 @@ def main():
     fenetre = tk.Tk()
     fenetre.title("Simulation Fourmilière")
     fenetre.geometry("1280x800")
+    try:
+        fenetre.state("zoomed")  # plein écran sous Windows : le terrain est grand
+    except tk.TclError:
+        pass  # les autres systèmes gardent 1280 x 800
 
     vue = GrapheView(fenetre, graph, positions, GameState.MENU)
     vue.pack(fill=tk.BOTH, expand=True)

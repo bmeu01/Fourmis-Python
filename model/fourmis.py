@@ -5,6 +5,7 @@ exploratrice.py, pompier.py et guerriere.py.
 """
 
 import heapq
+import random
 from itertools import count
 
 from model.noeud import Noeud
@@ -82,7 +83,12 @@ class Fourmis:
         dose *= self.sensibilite_acide
         self.intoxication = min(1.0, self.intoxication + dose)
         if self.intoxication >= 1.0:
+            # Le lieu retient que l'acide a tué une fourmi de cette équipe
+            self.position.equipes_touchees.add(self.nid)
             self.kill()
+
+    def passerLeTemps(self, duree):
+        """Appelée à chaque pas du moteur. Un type de fourmi peut s'en servir."""
 
     def manger(self):
         self.energie = ENERGIE_MAX
@@ -119,7 +125,11 @@ class Fourmis:
         if self.energie <= 0:
             self.kill()  # morte de faim
             return
-        self.prendreArete(graph)
+
+        if self.position.zone is not None:
+            self.marcherAuHasard()  # perdue dans le marécage
+        else:
+            self.prendreArete(graph)
 
     def agirSurNoeud(self, graph):
         """Le travail propre au type de fourmi, fait en arrivant sur un noeud."""
@@ -127,6 +137,12 @@ class Fourmis:
     def prendreArete(self, graph):
         """Choisit la prochaine arête. Chaque type de fourmi écrit sa version."""
         raise NotImplementedError
+
+    def marcherAuHasard(self):
+        """Prend une arête au hasard, sans poser de phéromone."""
+        aretes = self.aretesPraticables()
+        if aretes:
+            self.sEngager(random.choice(aretes))
 
     def aretesPraticables(self):
         """Renvoie les arêtes qui partent d'ici vers un lieu supportable.

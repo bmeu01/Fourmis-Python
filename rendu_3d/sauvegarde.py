@@ -47,7 +47,17 @@ def graphe_vers_dict(graph, positions):
         d["longueur"] = round(float(arete.longueur), 3)
         aretes.append(d)
 
-    return {"noeuds": noeuds, "aretes": aretes}
+    zones = []
+    for zone in getattr(graph, "zones", []):
+        zones.append({
+            "id": str(zone.id),
+            "type_zone": "MARECAGE",
+            "nom": zone.nom,
+            "capacite_max": zone.capacite_max,
+            "noeuds": [str(n.id) for n in zone.liste_noeuds if n in graph.noeuds],
+        })
+
+    return {"noeuds": noeuds, "aretes": aretes, "zones": zones}
 
 
 def ecrire_json(donnees, chemin):

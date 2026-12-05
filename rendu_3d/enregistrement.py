@@ -107,6 +107,9 @@ def statistiques(graph, temps, quantite_depart):
         "salles_acides": sum(1 for n in graph.noeuds if n.taux_acide > 0),
         "tunnels_acides": sum(1 for a in graph.aretes if a.taux_acide > 0),
         "acide_max": round(max([lieu.taux_acide for lieu in graph.noeuds + graph.aretes] or [0.0]), 2),
+        # [id, nom, fourmis dedans, maximum, taux de remplissage] pour chaque marécage
+        "marecages": [[str(z.id), z.nom, z.nombre_fourmis(), z.capacite_max, round(z.taux_remplissage(), 3)]
+                      for z in getattr(graph, "zones", [])],
     }
 
 

@@ -11,6 +11,7 @@ class Graph:
         self.aretes = []
         self.nids = []  # les nids sont aussi dans "noeuds"
         self.fourmis = []
+        self.zones = []  # les zones spéciales, par exemple le marécage
         self.coef_acide = COEF_ACIDE
 
     # Les méthodes "ajouter" ignorent None et les éléments déjà présents
@@ -21,6 +22,10 @@ class Graph:
     def ajouter_nid(self, nid):
         if nid is not None and nid not in self.nids:
             self.nids.append(nid)
+
+    def ajouter_zone(self, zone):
+        if zone is not None and zone not in self.zones:
+            self.zones.append(zone)
 
     def ajouter_fourmi(self, fourmi):
         if fourmi is not None and fourmi not in self.fourmis:
@@ -71,8 +76,8 @@ class Graph:
     # ---------- L'acide ----------
 
     # Pour fourmis guerrières
-    def poser_acide(self, noeud):
-        noeud.poser_acide(self.coef_acide)
+    def poser_acide(self, noeud, equipe=None):
+        noeud.poser_acide(self.coef_acide, equipe)
 
     def eteindre(self, noeud):
         """Retire l'acide d'un noeud et des arêtes qui le touchent."""
@@ -80,14 +85,41 @@ class Graph:
         noeud.diminuer_taux_acide(self.coef_acide * 0.5)
         for arete in self.aretes_reliees(noeud):
             arete.taux_acide = 0.0
+            arete.oublier_acide()
 
-    def noeuds_a_eteindre(self):
-        """Renvoie les noeuds acides et ceux qui touchent une arête acide."""
-        noeuds = {n for n in self.noeuds if n.taux_acide > 0}
-        for arete in self.aretes:
-            if arete.taux_acide > 0:
-                noeuds.update((arete.depart, arete.arrive))
+    def noeuds_a_eteindre(self, equipe=None):
+        """Renvoie les noeuds acides et ceux qui touchent une arête acide.
+
+        Avec "equipe" (le nid d'un pompier), l'acide lancé par cette équipe est
+        laissé en place. Sauf s'il a déjà tué une fourmi de l'équipe : alors les
+        pompiers éteignent aussi tout l'acide de leur équipe.
+        """
+        lieux = [l for l in self.noeuds + self.aretes if l.taux_acide > 0]
+        if equipe is not None:
+            dangereux = any(
+                l.equipe_acide is equipe and equipe in l.equipes_touchees for l in lieux
+            )
+            if not dangereux:
+                lieux = [l for l in lieux if l.equipe_acide is not equipe]
+
+        noeuds = set()
+        for lieu in lieux:
+            if lieu in self.aretes:
+                noeuds.update((lieu.depart, lieu.arrive))
+            else:
+                noeuds.add(lieu)
         return noeuds
+
+    def distances_en_aretes(self, depart):
+        """Renvoie {noeud: nombre d'arêtes depuis "depart"} (parcours en largeur)."""
+        distances = {depart: 0}
+        file = [depart]
+        for noeud in file:  # la liste grandit pendant la boucle
+            for voisin in self.voisins(noeud):
+                if voisin not in distances:
+                    distances[voisin] = distances[noeud] + 1
+                    file.append(voisin)
+        return distances
 
     def propagationAcideNoeud(self):
         """Fait monter les noeuds acides. Les plus forts gagnent leurs arêtes."""
@@ -96,7 +128,7 @@ class Graph:
                 noeud.augmenter_taux_acide(self.coef_acide)
                 if noeud.est_contagieux():
                     for arete in self.aretes_reliees(noeud):
-                        arete.contaminer(self.coef_acide)
+                        arete.contaminer(self.coef_acide, noeud.equipe_acide)
 
     def propagationAcideArete(self, aretes_acides):
         """Fait monter les arêtes acides. Les plus fortes gagnent leurs noeuds.
@@ -108,4 +140,4 @@ class Graph:
             arete.augmenter_taux_acide(self.coef_acide)
             if arete.est_contagieux():
                 for noeud in (arete.depart, arete.arrive):
-                    noeud.contaminer(self.coef_acide)
+                    noeud.contaminer(self.coef_acide, arete.equipe_acide)

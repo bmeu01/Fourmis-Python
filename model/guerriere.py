@@ -1,9 +1,26 @@
-"""La guerrière pose de l'acide près des nids des autres équipes."""
+"""La guerrière se balade, puis attaque à l'acide un point proche d'un nid ennemi.
+
+Comment elle vit :
+1. elle se promène au hasard dans le graphe (sans poser de phéromone) ;
+2. après un temps tiré au hasard, elle prépare une attaque : elle choisit un
+   noeud du côté ennemi, assez proche d'un nid ennemi, que personne d'autre
+   n'a déjà choisi ;
+3. elle y va par le plus court chemin et y verse son acide ;
+4. elle recommence à se promener, et un nouveau temps au hasard démarre.
+
+Les guerrières n'attaquent donc pas toutes en même temps, ni au même endroit.
+"""
+
+import random
 
 from model.enums import TypeFourmi
 from model.fourmis import SEUIL_FAIM, Fourmis
 
-SECONDES_DE_RECHARGE = 40  # temps passé au nid avant de repartir avec de l'acide
+# Secondes de promenade avant une attaque, tirées au hasard entre ces deux valeurs
+ATTENTE_MIN = 10
+ATTENTE_MAX = 40
+# Une cible est à au plus PORTEE arêtes d'un nid ennemi
+PORTEE = 2
 
 
 class Guerriere(Fourmis):
@@ -14,32 +31,79 @@ class Guerriere(Fourmis):
 
     def __init__(self, id_fourmis, nid):
         super().__init__(id_fourmis, nid)
-        self.a_acide = True  # elle porte une seule charge à la fois
+        self.a_acide = False  # True quand elle part attaquer avec sa charge
+        self.cible = None  # le noeud qu'elle va attaquer
+        self.avant_attaque = random.uniform(ATTENTE_MIN, ATTENTE_MAX)
 
-    def cibles(self, graph):
-        """Renvoie les nids ennemis et leurs voisins, loin de son propre nid."""
-        cibles = set()
+    # ---------- Le temps ----------
+
+    def passerLeTemps(self, duree):
+        """Le compte à rebours avant la prochaine attaque."""
+        if not self.a_acide:
+            self.avant_attaque -= duree
+            if self.avant_attaque <= 0:
+                self.a_acide = True  # prête : elle choisit sa cible au prochain noeud
+
+    # ---------- Le choix de la cible ----------
+
+    def cibles_possibles(self, graph):
+        """Les noeuds proches d'un nid ennemi, et plus près de lui que de son propre nid."""
+        chez_moi = graph.distances_en_aretes(self.nid)
+        cibles = []
         for nid in graph.nids:
-            if nid is not self.nid:
-                cibles.add(nid)
-                cibles.update(graph.voisins(nid))
-        return cibles - {self.nid, *graph.voisins(self.nid)}
+            if nid is self.nid:
+                continue
+            chez_eux = graph.distances_en_aretes(nid)
+            for noeud, distance in chez_eux.items():
+                proche = distance <= PORTEE
+                cote_ennemi = distance < chez_moi.get(noeud, float("inf"))
+                # Pas les nids eux-mêmes, ni le marécage (on s'y perd)
+                if proche and cote_ennemi and noeud not in graph.nids and noeud.zone is None:
+                    cibles.append(noeud)
+        return cibles
+
+    def cibles_prises(self, graph):
+        """Les cibles déjà choisies par les autres guerrières vivantes."""
+        return {
+            f.cible
+            for f in graph.fourmis
+            if isinstance(f, Guerriere) and f is not self and f.est_vivante and f.cible
+        }
+
+    def choisirCible(self, graph):
+        """Tire au hasard une cible libre. Si toutes sont prises, une cible quelconque."""
+        possibles = self.cibles_possibles(graph)
+        prises = self.cibles_prises(graph)
+        libres = [n for n in possibles if n not in prises]
+        choix = libres or possibles  # "or" prend "possibles" si "libres" est vide
+        self.cible = random.choice(choix) if choix else None
+
+    def finirAttaque(self):
+        """Elle repart se promener. Un nouveau temps au hasard démarre."""
+        self.cible = None
+        self.a_acide = False
+        self.avant_attaque = random.uniform(ATTENTE_MIN, ATTENTE_MAX)
+
+    # ---------- Les actions ----------
 
     def agirSurNoeud(self, graph):
-        """Se recharge à son nid ou verse son acide sur une cible."""
-        if self.position is self.nid:
-            if not self.a_acide:
-                self.a_acide = True
-                self.attente = SECONDES_DE_RECHARGE
-        elif self.a_acide and self.position in self.cibles(graph):
-            graph.poser_acide(self.position)
-            self.a_acide = False
+        """Verse son acide en arrivant sur sa cible."""
+        if self.a_acide and self.position is self.cible:
+            # L'acide retient son équipe : ses pompiers le laisseront en place
+            graph.poser_acide(self.position, self.nid)
+            self.finirAttaque()
 
     def prendreArete(self, graph):
-        """Part attaquer avec sa charge. Sinon, retourne au nid."""
-        if self.attente > 0:
-            return  # elle se recharge
-        if not self.a_acide or self.energie < SEUIL_FAIM:
+        """Mange au nid si elle a faim, attaque si elle est prête, sinon se promène."""
+        if self.energie < SEUIL_FAIM:
             self.rentrerAuNid()
-        elif not self.deplacementDijkstra(self.cibles(graph)):
-            self.rentrerAuNid()  # aucun ennemi ou aucun chemin
+            return
+
+        if self.a_acide:
+            if self.cible is None:
+                self.choisirCible(graph)
+            if self.cible is not None and self.deplacementDijkstra({self.cible}):
+                return
+            self.finirAttaque()  # aucune cible ou aucun chemin : elle réessaiera plus tard
+
+        self.marcherAuHasard()

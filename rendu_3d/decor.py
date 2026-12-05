@@ -372,10 +372,18 @@ def construire_herbes(relief, col, rng, rochers, evites):
 
 
 def construire_decor(dispo, relief, col, rng):
-    """Tout le décor du diorama, des racines aux brins d'herbe."""
+    """Tout le décor du diorama, des racines aux coccinelles."""
+    from rendu_3d.merveilles import construire_merveilles
+
     evites = _drapeaux(dispo)
+    # D'abord les grandes arches et les champignons lumineux : le reste du décor les évite
+    evites += construire_merveilles(dispo, relief, col, rng, evites)
     evites += construire_racines(dispo, relief, col, rng, evites)
     rochers = construire_rochers(relief, col, rng, evites)
     construire_cailloux(relief, col, rng, rochers)
     construire_champignons(relief, col, rng, rochers, evites)
     construire_herbes(relief, col, rng, rochers, evites)
+
+    from rendu_3d.details import construire_details
+
+    construire_details(relief, col, rng, rochers, evites)

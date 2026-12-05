@@ -6,6 +6,7 @@ from uuid import UUID
 from model.arete import Arete
 from model.enums import Statut
 from model.graph import Graph
+from model.marecage import Marecage
 from model.nid import Nid
 from model.noeud import Noeud
 from model.nourriture import Nourriture
@@ -32,6 +33,11 @@ def charger_json(chemin):
 
     for d in donnees["aretes"]:
         graph.ajouter_arete(_lire_arete(d, noeuds_par_id))
+
+    # Les zones viennent en dernier : elles ont besoin des noeuds et des arêtes.
+    # get() renvoie [] si le fichier n'a pas de zones (les anciens fichiers).
+    for d in donnees.get("zones", []):
+        graph.ajouter_zone(_lire_zone(d, noeuds_par_id))
 
     return graph, positions
 
@@ -61,6 +67,13 @@ def _lire_noeud(d):
     if d["type_salle"] == "VIDE":
         return Noeud(**options)
     raise ValueError(f"Type de salle inconnu : {d['type_salle']}")
+
+
+def _lire_zone(d, noeuds_par_id):
+    if d["type_zone"] == "MARECAGE":
+        noeuds = [noeuds_par_id[i] for i in d["noeuds"]]
+        return Marecage(noeuds, d["capacite_max"], d.get("nom", "Marécage"), UUID(d["id"]))
+    raise ValueError(f"Type de zone inconnu : {d['type_zone']}")
 
 
 def _lire_arete(d, noeuds_par_id):

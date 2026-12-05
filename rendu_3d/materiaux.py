@@ -331,8 +331,11 @@ def sable_diorama():
     teinte = g.melange(-550, 250, g.calcul(-800, -250, "MULTIPLY", chemin, 0.32), teinte, (0.4, 0.11, 0.045))
     rebord = g.attribut(-1100, -450, "rebord").outputs["Fac"]
     teinte = g.melange(-300, 250, g.calcul(-800, -450, "MULTIPLY", rebord, 0.3), teinte, (0.9, 0.52, 0.32))
+    # Au bord du marécage, le sable mouillé devient une boue sombre et luisante
+    mouille = g.attribut(-1100, -650, "mouille").outputs["Fac"]
+    teinte = g.melange(-100, 250, g.calcul(-800, -650, "MULTIPLY", mouille, 0.85), teinte, (0.16, 0.09, 0.05))
     g.lier(teinte, bsdf.inputs["Base Color"])
-    g.valeur(bsdf, "Roughness", 0.92)
+    g.lier(g.calcul(-300, -650, "ADD", g.calcul(-500, -650, "MULTIPLY", mouille, -0.4), 0.92), bsdf.inputs["Roughness"])
     g.valeur(bsdf, "Sheen Weight", 0.35)  # l'aspect doux, comme du sable fin
     _relief(g, bsdf, grain.outputs["Fac"], 0.25, 0.002)
     mat.diffuse_color = (0.72, 0.25, 0.12, 1.0)
@@ -450,6 +453,17 @@ def fourmi(numero_equipe):
     return mat
 
 
+def metal(nom, couleur, rugosite=0.3):
+    """Un métal un peu usé (le canon et les boucles des fourmis)."""
+    mat, g = _nouveau(nom)
+    bsdf, _ = _surface(g)
+    g.valeur(bsdf, "Base Color", (*couleur, 1.0))
+    g.valeur(bsdf, "Metallic", 1.0)
+    g.valeur(bsdf, "Roughness", rugosite)
+    mat.diffuse_color = (*couleur, 1.0)
+    return mat
+
+
 def uni(nom, couleur, rugosite=0.4, emission=0.0):
     mat, g = _nouveau(nom)
     bsdf, _ = _surface(g)
@@ -459,6 +473,125 @@ def uni(nom, couleur, rugosite=0.4, emission=0.0):
         g.valeur(bsdf, "Emission Color", (*couleur, 1.0))
         g.valeur(bsdf, "Emission Strength", emission)
     mat.diffuse_color = (*couleur, 1.0)
+    return mat
+
+
+# ---------- Le monde miniature : lueurs, rosée, brume ----------
+
+
+def lueur(nom, couleur, force=2.5):
+    """Une matière qui brille doucement (champignons lumineux)."""
+    mat, g = _nouveau(nom)
+    bsdf, _ = _surface(g)
+    g.valeur(bsdf, "Base Color", (*couleur, 1.0))
+    g.valeur(bsdf, "Roughness", 0.35)
+    g.valeur(bsdf, "Emission Color", (*couleur, 1.0))
+    # Des taches plus vives sur le chapeau
+    taches = g.bruit(-700, -200, _coords(g, -900, -200), 60.0, 3.0)
+    g.lier(g.plage(-450, -200, taches.outputs["Fac"], 0.35, 0.7, force * 0.5, force * 1.4),
+           bsdf.inputs["Emission Strength"])
+    mat.diffuse_color = (*couleur, 1.0)
+    return mat
+
+
+def pierre_moussue():
+    """Les pierres des grandes arches : grises et veinées, avec de la mousse sur le dessus."""
+    mat, g = _nouveau("Pierre_moussue")
+    bsdf, _ = _surface(g)
+    coords = _coords(g)
+    veines = g.bruit(-1100, 200, coords, 6.0, 6.0, 0.6)
+    pierre = g.rampe(-900, 200, [(0.35, (0.16, 0.14, 0.12)), (0.55, (0.36, 0.33, 0.29)),
+                                 (0.7, (0.5, 0.46, 0.4))])
+    g.lier(veines.outputs["Fac"], pierre.inputs["Fac"])
+    couleur, mousse = _mousse_sur_le_dessus(g, coords, pierre.outputs["Color"], 0.1, 0.55)
+    g.lier(couleur, bsdf.inputs["Base Color"])
+    g.lier(g.calcul(-200, -400, "ADD", g.calcul(-400, -400, "MULTIPLY", mousse, 0.2), 0.78),
+           bsdf.inputs["Roughness"])
+    _relief(g, bsdf, veines.outputs["Fac"], 0.7, 0.01)
+    mat.diffuse_color = (0.36, 0.33, 0.29, 1.0)
+    return mat
+
+
+def lucioles():
+    """De petits points lumineux qui clignotent chacun à son rythme."""
+    mat, g = _nouveau("Lucioles")
+    sortie = g.n("ShaderNodeOutputMaterial", 600, 0)
+    lumiere = g.n("ShaderNodeEmission", 300, 0)
+    g.valeur(lumiere, "Color", (1.0, 0.82, 0.32, 1.0))
+    # Chaque luciole est à une place différente : le bruit 4D la fait clignoter à part
+    position = g.n("ShaderNodeTexCoord", -700, 0).outputs["Object"]
+    rythme = g.n("ShaderNodeTexNoise", -450, 0, noise_dimensions="4D")
+    g.lier(position, rythme.inputs["Vector"])
+    g.valeur(rythme, "Scale", 3.0)
+    rythme.inputs["W"].driver_add("default_value").driver.expression = "frame / 30"
+    g.lier(g.plage(-150, 0, rythme.outputs["Fac"], 0.42, 0.62, 0.2, 12.0), lumiere.inputs["Strength"])
+    g.lier(lumiere.outputs[0], sortie.inputs["Surface"])
+    mat.diffuse_color = (1.0, 0.82, 0.32, 1.0)
+    return mat
+
+
+def rosee():
+    """Les gouttes de rosée : de l'eau claire comme du verre."""
+    mat, g = _nouveau("Rosee")
+    bsdf, _ = _surface(g)
+    g.valeur(bsdf, "Base Color", (0.9, 0.97, 1.0, 1.0))
+    g.valeur(bsdf, "Roughness", 0.02)
+    g.valeur(bsdf, "Transmission Weight", 1.0)
+    g.valeur(bsdf, "IOR", 1.33)
+    mat.diffuse_color = (0.8, 0.9, 1.0, 0.6)
+    return mat
+
+
+def brume():
+    """Une brume légère et dorée, plus épaisse au ras du sable (rayons de soleil sous les arches)."""
+    mat, g = _nouveau("Brume")
+    sortie = g.n("ShaderNodeOutputMaterial", 600, 0)
+    volume = g.n("ShaderNodeVolumePrincipled", 300, 0)
+    g.valeur(volume, "Color", (1.0, 0.9, 0.78, 1.0))
+    g.valeur(volume, "Anisotropy", 0.55)  # la lumière traverse surtout vers l'avant : des rayons
+    coords = g.n("ShaderNodeTexCoord", -900, 0).outputs["Generated"]
+    xyz = g.n("ShaderNodeSeparateXYZ", -700, 0)
+    g.lier(coords, xyz.inputs[0])
+    bas = g.plage(-500, 0, xyz.outputs["Z"], 0.0, 1.0, 1.0, 0.0)
+    nappes = g.bruit(-700, -250, coords, 3.0, 2.0)
+    densite = g.calcul(-250, 0, "MULTIPLY", bas, g.plage(-450, -250, nappes.outputs["Fac"], 0.35, 0.7, 0.2, 1.0))
+    g.lier(g.calcul(0, 0, "MULTIPLY", densite, 0.14), volume.inputs["Density"])
+    g.lier(volume.outputs[0], sortie.inputs["Volume"])
+    return mat
+
+
+# ---------- Marécage ----------
+
+# Couleur de l'eau selon le remplissage (comme dans tkinter) : bleu, olive à 75 %, brun-rouge plein
+COULEURS_EAU = [(0.0, (0.024, 0.15, 0.43)), (0.5, (0.04, 0.2, 0.36)), (0.75, (0.19, 0.27, 0.027)), (1.0, (0.30, 0.045, 0.013))]
+
+
+def eau_marecage(nom):
+    """L'eau du marécage. Sa couleur suit la propriété "remplissage" de l'objet (0 à 1).
+
+    La propriété est animée par la simulation enregistrée, ou réglée en direct.
+    """
+    mat, g = _nouveau(nom)
+    bsdf, _ = _surface(g)
+    remplissage = g.attribut(-900, 250, "remplissage", "OBJECT").outputs["Fac"]
+    couleur = g.rampe(-650, 250, COULEURS_EAU)
+    g.lier(remplissage, couleur.inputs["Fac"])
+    g.lier(couleur.outputs["Color"], bsdf.inputs["Base Color"])
+    g.valeur(bsdf, "Roughness", 0.16)
+    g.valeur(bsdf, "Alpha", 0.62)  # assez transparente pour voir les chemins au fond
+    coords = g.n("ShaderNodeTexCoord", -900, -300).outputs["Object"]
+    rides = g.n("ShaderNodeTexNoise", -700, -300, noise_dimensions="4D")
+    g.lier(coords, rides.inputs["Vector"])
+    g.valeur(rides, "Scale", 9.0)
+    rides.inputs["W"].driver_add("default_value").driver.expression = "frame / 70"
+    _relief(g, bsdf, rides.outputs["Fac"], 0.15, 0.004)
+    for reglage, valeur in (("surface_render_method", "DITHERED"), ("blend_method", "HASHED")):
+        if hasattr(mat, reglage):
+            try:
+                setattr(mat, reglage, valeur)
+            except TypeError:
+                pass
+    mat.diffuse_color = (*COULEURS_EAU[0][1], 0.8)
     return mat
 
 
