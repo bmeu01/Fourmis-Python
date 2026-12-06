@@ -327,24 +327,48 @@ class Vue3D:
         self.traces = []  # [(galerie, sorte, centres (n, 3), phases (n,), couleur)]
         self.couche_pheromones = B.couche(self.monde, "pheromones", 8, vague=2.4)
         self.couche_filets = B.couche(self.monde, "filets", 9, vague=2.4, lumineuse=True)
-        relief = self.diorama.relief
-        for arete, tunnel in self.diorama.tunnel_de.items():
+        d = self.diorama
+        relief = d.relief
+        for arete, tunnel in d.tunnel_de.items():
             if tunnel.depart.marecage is not None and tunnel.arrive.marecage is not None:
                 continue  # aucune phéromone dans le marécage
-            chemin = tunnel.chemin_hors_salles(0.9)
+            # Tout le chemin, d'un centre de salle à l'autre : les traînées traversent les salles
+            # et se rejoignent en leur milieu, d'où elles repartent par les autres galeries
+            chemin = tunnel.chemin
             if chemin is None or len(chemin) < 3:
                 continue
             points, s, normales, longueur = B.le_long(chemin, 0.007)  # serré : le filet est continu
             if len(points) < 2:
                 continue
+            # Dans une salle, l'écart sur le côté se resserre jusqu'au centre
+            serrage = np.ones(len(points))
+            for salle in (tunnel.depart, tunnel.arrive):
+                distance = np.hypot(points[:, 0] - salle.x, points[:, 1] - salle.y)
+                serrage = np.minimum(serrage, np.clip(distance / salle.rayon, 0.0, 1.0))
             for sorte, (couleur, cote) in TRACES.items():
-                xy = points + normales * cote * tunnel.demi_largeur
-                z = relief.hauteur(xy[:, 0], xy[:, 1]) + 0.014
+                xy = points + normales * (cote * tunnel.demi_largeur * serrage)[:, None]
+                z = relief.hauteur(xy[:, 0], xy[:, 1]) + self._bosses(xy) + 0.014
+                for salle in (tunnel.depart, tunnel.arrive):
+                    if salle.marecage is not None:  # au-dessus de l'eau d'une salle du marécage
+                        dans = np.hypot(xy[:, 0] - salle.x, xy[:, 1] - salle.y) < salle.rayon
+                        z[dans] = np.maximum(z[dans], G.NIVEAU_EAU + 0.012)
                 # La phase grandit le long du chemin : une vague de lumière court sur la traînée
                 self.traces.append((arete, sorte, np.column_stack([xy, z]), s * longueur / 0.05,
                                     np.array(M.lineaire(couleur))))
         self.couche_halos = B.couche(self.monde, "intoxication", 14)
         self.couche_bulles = B.couche(self.monde, "bulles", 15, montee=0.09, anneau=True)
+
+    def _bosses(self, xy):
+        """La hauteur du bourrelet des nids en ces points (0 ailleurs) : les traînées passent dessus."""
+        rayons = np.array([0.0, 0.045, 0.058, 0.08, 0.11, 0.15])  # le profil du trou, voir Diorama._nids
+        hauteurs = np.array([0.006, 0.006, 0.012, 0.026, 0.018, 0.0]) * 1.3
+        bosse = np.zeros(len(xy))
+        for nid in self.app.graph.nids:
+            salle = self.diorama.salle_de[nid]
+            k = max(0.8, salle.rayon_fond / 0.22)
+            r = np.hypot(xy[:, 0] - salle.x, xy[:, 1] - salle.y) / k
+            bosse = np.maximum(bosse, np.interp(r, rayons, hauteurs, right=0.0))
+        return bosse
 
     def _preparer_nourriture(self):
         self.tas = {}  # {source: [tas 3D, nombre de graines affichées]}
