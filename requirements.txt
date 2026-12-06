@@ -1,1 +1,5 @@
 pygame-ce>=2.5
+# facultatif : seulement pour la vue 3D
+panda3d>=1.10
+panda3d-simplepbr>=0.12
+numpy>=1.24

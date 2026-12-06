@@ -32,6 +32,18 @@ IMAGES_PAR_SECONDE = 60
 DUREE_IMAGE_MAX = 0.1  # en secondes : évite un grand saut si la fenêtre se fige
 PAS_MANUEL = 0.5  # secondes simulées par appui sur "Un pas"
 VITESSE_MAX = 20
+# Les crans de la glissière : le ralenti (x0,25 à x0,75), puis de x1 à x20
+VITESSES = (0, 0.25, 0.5, 0.75) + tuple(range(1, VITESSE_MAX + 1))
+
+
+def cran_vitesse(vitesse):
+    """Le numéro du cran le plus proche de cette vitesse."""
+    return min(range(len(VITESSES)), key=lambda i: abs(VITESSES[i] - vitesse))
+
+
+def texte_vitesse(vitesse):
+    """« pause », « x0,25 », « x4 »..."""
+    return "pause" if vitesse == 0 else "x" + f"{vitesse:g}".replace(".", ",")
 LARGEUR_PANNEAU = 272
 ZOOM_MIN, ZOOM_MAX = 0.35, 2.2
 CRAN_ZOOM = 1.15  # un cran de molette multiplie le zoom par cette valeur
@@ -66,9 +78,9 @@ AIDES = {
 }
 RACCOURCIS = (
     "Clic droit + glisser : déplacer la carte",
-    "Molette : zoom    F : tout voir",
+    "Molette : zoom    F : tout voir    D : vue 3D",
     "Espace : pause    N : un pas    A : acide",
-    "Entrée : lancer / arrêter    B : bilan",
+    "Entrée : lancer / arrêter    B : bilan    C : continuer",
     "S : statistiques    V : cacher les chemins",
     "1 à 5 : mettre en avant    0 : tout montrer",
 )
@@ -142,7 +154,7 @@ def creer_terre():
 class Application:
     """La fenêtre d'une carte. executer() renvoie "cartes" pour revenir à l'accueil."""
 
-    def __init__(self, ecran, graph, positions, infos=None, polices=None, terre=None):
+    def __init__(self, ecran, graph, positions, infos=None, polices=None, terre=None, avec_3d=False):
         self.ecran = ecran
         self.horloge = pygame.time.Clock()
         self.infos = infos or {}
@@ -174,6 +186,7 @@ class Application:
         self.temps_analyse = 0.0
         self.ecran_stats = None  # l'écran de statistiques, quand il est ouvert
         self.chemins_affiches = None  # (nid, nourriture) dont les chemins sont dessinés
+        self.vue3d = None  # la fenêtre 3D (Panda3D), quand elle est ouverte
 
         self.polices = polices or creer_polices()
         self.terre = terre or creer_terre()
@@ -191,6 +204,54 @@ class Application:
         self.camera.cadrer(bornes(positions))
         pygame.display.set_icon(self._icone(TypeFourmi.EXPLORATRICE, C.COULEURS_EQUIPES[0], 1.0))
         self._actualiser_message()
+        if avec_3d:
+            self._ouvrir_3d()
+
+    # ---------- La fenêtre 3D ----------
+
+    @property
+    def avec_3d(self):
+        return self.vue3d is not None
+
+    def _ouvrir_3d(self):
+        """Ouvre la fenêtre 3D à côté. Elle relit la même simulation à chaque image."""
+        try:
+            from ui_3d.vue import Vue3D  # Panda3D n'est chargé que si on le demande
+        except ImportError:
+            self.message = "Vue 3D impossible : installez Panda3D avec  pip install panda3d"
+            return
+        self.message = "Ouverture de la vue 3D..."  # la construire prend une ou deux secondes
+        self._dessiner()
+        pygame.display.flip()
+        try:
+            self.vue3d = Vue3D(self)
+        except Exception as erreur:  # pas de carte graphique compatible, par exemple
+            print(f"Vue 3D impossible : {erreur!r}")
+            self.message = "La fenêtre 3D n'a pas pu s'ouvrir (voir la console)"
+            self.vue3d = None
+            return
+        pygame.display.set_caption(f"Fourmilière : {self.infos.get('nom', 'carte')}  (+ vue 3D)")
+        self._actualiser_message()
+
+    def _fermer_3d(self):
+        if self.vue3d is not None:
+            self.vue3d.fermer()
+            self.vue3d = None
+        pygame.display.set_caption(f"Fourmilière : {self.infos.get('nom', 'carte')}")
+
+    def _basculer_3d(self):
+        if self.vue3d is None:
+            self._ouvrir_3d()
+        else:
+            self._fermer_3d()
+
+    def _mettre_a_jour_3d(self, duree):
+        if self.vue3d is None:
+            return
+        if self.vue3d.fermee:  # fermée avec sa croix
+            self._fermer_3d()
+            return
+        self.vue3d.mettre_a_jour(duree)
 
     # ---------- Le panneau ----------
 
@@ -212,11 +273,19 @@ class Application:
             icone=lambda e, r, c: (W.picto_arret if en_simulation() else W.picto_lecture)(e, r, c),
         )
         self.btn_lancer.actif = lambda: en_simulation() or self._pret()
-        self.curseur = W.Curseur(lambda: self.vitesse, self._regler_vitesse, 0, VITESSE_MAX)
+        # La glissière règle le numéro du cran, pas directement la vitesse
+        self.curseur = W.Curseur(lambda: cran_vitesse(self.vitesse),
+                                 lambda cran: self._regler_vitesse(VITESSES[cran]), 0, len(VITESSES) - 1)
+        def texte_pause():
+            if self._peut_continuer():
+                return "Continuer"
+            return "Reprendre" if self.vitesse == 0 else "Pause"
+
         self.btn_pause = W.Bouton(
-            lambda: "Reprendre" if self.vitesse == 0 else "Pause",
+            texte_pause,
             self._basculer_pause,
-            icone=lambda e, r, c: (W.picto_lecture if self.vitesse == 0 else W.picto_pause)(e, r, c),
+            icone=lambda e, r, c: (W.picto_lecture if self.vitesse == 0 or self._peut_continuer()
+                                   else W.picto_pause)(e, r, c),
         )
         self.btn_pas = W.Bouton("Un pas", self._un_pas, icone=W.picto_pas)
         self.btn_pas.actif = lambda: en_simulation() and not self._terminee()
@@ -280,10 +349,29 @@ class Application:
     def _terminee(self):
         return self.etat == GameState.SIMULATION and self.moteur.terminee
 
+    def _peut_continuer(self):
+        """La partie s'est arrêtée parce qu'il ne reste qu'une équipe : elle peut continuer seule."""
+        return self._terminee() and self.moteur.peut_prolonger()
+
+    def _continuer(self):
+        """La dernière équipe reprend seule, jusqu'à sa mort."""
+        if not self._peut_continuer():
+            return
+        self.fenetre_bilan = None
+        self.dernier_bilan = None  # sa mort ouvrira un nouveau bilan
+        self.moteur.prolonger()
+        if self.vitesse == 0:
+            self.vitesse = self.vitesse_avant_pause or 1
+        self._actualiser_message()
+
     def _actualiser_message(self):
-        if self._terminee():
-            nom = self.moteur.equipe_eliminee.nom_equipe
-            self.message = f"Partie terminée : {nom} est éliminée"
+        if self._peut_continuer():
+            nom = self.moteur.survivante.nom_equipe
+            self.message = f"Il ne reste que {nom} : C ou Continuer pour la laisser jouer seule"
+        elif self._terminee():
+            self.message = "Partie terminée : toutes les équipes sont éliminées"
+        elif self.etat == GameState.SIMULATION and self.moteur.prolongation:
+            self.message = f"{self.moteur.survivante.nom_equipe} continue seule, jusqu'à sa dernière fourmi"
         elif self.etat == GameState.SIMULATION:
             self.message = "Simulation en cours"
         elif self.mode_acide:
@@ -299,7 +387,9 @@ class Application:
             self.vitesse_avant_pause = valeur
 
     def _basculer_pause(self):
-        if self.vitesse > 0:
+        if self._peut_continuer():
+            self._continuer()
+        elif self.vitesse > 0:
             self.vitesse = 0
         else:
             self.vitesse = self.vitesse_avant_pause or 1
@@ -399,6 +489,7 @@ class Application:
             lambda nid: couleur_equipe(self.graph, nid),
             self._fermer_bilan,
             nouvelle_partie,
+            self._continuer if bilan.peut_continuer and self._peut_continuer() else None,
         )
         self.fenetre_bilan.placer(self.ecran.get_size())
 
@@ -577,12 +668,16 @@ class Application:
                 self._basculer_simulation()
         elif touche == pygame.K_a:
             self._basculer_acide()
+        elif touche == pygame.K_c and self._peut_continuer():
+            self._continuer()
         elif touche == pygame.K_b and self.dernier_bilan is not None:
             self._ouvrir_bilan(self.dernier_bilan)
         elif touche == pygame.K_s:
             self._basculer_stats()
         elif touche == pygame.K_v:
             self.chemins_affiches = None
+        elif touche == pygame.K_d:
+            self._basculer_3d()
         elif pygame.K_1 <= touche <= pygame.K_5:
             numero = touche - pygame.K_1
             if numero < len(self.graph.nids):
@@ -596,9 +691,9 @@ class Application:
             self.mode_acide = False
             self._actualiser_message()
         elif touche in (pygame.K_PLUS, pygame.K_KP_PLUS, pygame.K_EQUALS):
-            self._regler_vitesse(min(VITESSE_MAX, self.vitesse + 1))
+            self._regler_vitesse(VITESSES[min(len(VITESSES) - 1, cran_vitesse(self.vitesse) + 1)])
         elif touche in (pygame.K_MINUS, pygame.K_KP_MINUS):
-            self._regler_vitesse(max(0, self.vitesse - 1))
+            self._regler_vitesse(VITESSES[max(0, cran_vitesse(self.vitesse) - 1)])
         else:
             fleches = {pygame.K_LEFT: (-1, 0), pygame.K_RIGHT: (1, 0), pygame.K_UP: (0, -1), pygame.K_DOWN: (0, 1)}
             if touche in fleches:
@@ -629,6 +724,9 @@ class Application:
                 self.temps += duree
             self._dessiner()
             pygame.display.flip()
+            self._mettre_a_jour_3d(duree)
+        if self.vue3d is not None:
+            self.vue3d.fermer()  # la carte suivante en ouvrira une nouvelle
         return self.suite
 
     # ---------- Le dessin ----------
@@ -805,7 +903,7 @@ class Application:
             pygame.draw.line(ecran, C.PANNEAU_CLAIR, (16 + image.get_width() + 8, y + 9), (LARGEUR_PANNEAU - 16, y + 9), 1)
 
         vitesse = self.polices["bouton"].render(
-            "Vitesse : pause" if self.vitesse == 0 else f"Vitesse : x{self.vitesse}", True, C.TEXTE
+            f"Vitesse : {texte_vitesse(self.vitesse)}", True, C.TEXTE
         )
         ecran.blit(vitesse, (16, 134))
 

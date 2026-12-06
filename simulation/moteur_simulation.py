@@ -30,8 +30,12 @@ class MoteurSimulation:
     1. une équipe perd quand sa dernière exploratrice meurt. Plus personne ne
        nourrit le nid : ses autres fourmis abandonnent. Elles errent au hasard,
        ne travaillent plus (les pompiers n'éteignent plus) et meurent d'épuisement ;
-    2. la simulation s'arrête quand la dernière fourmi de cette équipe est morte.
-       "terminee" passe à True et le moteur ne bouge plus.
+    2. une équipe est éliminée quand sa dernière fourmi est morte ;
+    3. la simulation s'arrête quand il ne reste qu'une équipe en vie (fin
+       "derniere_equipe") : "terminee" passe à True et le moteur ne bouge plus ;
+    4. prolonger() relance alors la partie : la dernière équipe joue seule
+       jusqu'à sa mort (fin "toutes_eliminees").
+    Avec un seul nid au départ, la partie va directement jusqu'à sa mort.
     """
 
     def __init__(
@@ -58,7 +62,10 @@ class MoteurSimulation:
         self.temps_depuis_propagation = 0.0
         self.temps = 0.0  # secondes simulées depuis le lancement
         self.terminee = False
-        self.equipe_eliminee = None  # le nid de l'équipe qui a perdu en premier
+        self.equipe_eliminee = None  # le nid de la première équipe éliminée
+        self.fin = None  # pourquoi la partie s'est arrêtée : "derniere_equipe" ou "toutes_eliminees"
+        self.survivante = None  # le nid de la dernière équipe en vie
+        self.prolongation = False  # True quand la dernière équipe continue seule
 
     def start_sim(self):
         """Mémorise la nourriture disponible puis crée les fourmis de chaque nid."""
@@ -72,6 +79,9 @@ class MoteurSimulation:
         self.temps = 0.0
         self.terminee = False
         self.equipe_eliminee = None
+        self.fin = None
+        self.survivante = None
+        self.prolongation = False
         for nid in self.graph.nids:
             nid.stock = 0  # les réserves des nids partent de zéro
             nid.stats = StatsEquipe()
@@ -157,9 +167,30 @@ class MoteurSimulation:
             survivantes = sum(vivantes[(nid, t)] for t in TypeFourmi)
             if stats.perdue and stats.temps_elimination is None and survivantes == 0:
                 stats.temps_elimination = self.temps
-                if not self.terminee:
-                    self.terminee = True
+                if self.equipe_eliminee is None:
                     self.equipe_eliminee = nid
+
+        en_vie = [nid for nid in self.graph.nids if nid.stats.temps_elimination is None]
+        if not en_vie:
+            self._terminer("toutes_eliminees")
+        elif len(en_vie) == 1 and len(self.graph.nids) > 1 and not self.prolongation:
+            self.survivante = en_vie[0]
+            self._terminer("derniere_equipe")
+
+    def _terminer(self, fin):
+        self.terminee = True
+        self.fin = fin
+
+    def peut_prolonger(self):
+        """Vrai si la partie s'est arrêtée parce qu'il ne reste qu'une équipe."""
+        return self.terminee and self.fin == "derniere_equipe"
+
+    def prolonger(self):
+        """Relance la partie arrêtée : la dernière équipe joue seule jusqu'à sa mort."""
+        if self.peut_prolonger():
+            self.prolongation = True
+            self.terminee = False
+            self.fin = None
 
     def _avancer(self, fourmi, duree):
         if not fourmi.est_vivante:

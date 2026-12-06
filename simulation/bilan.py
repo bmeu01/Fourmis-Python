@@ -46,6 +46,10 @@ class Bilan:
         self.duree = moteur.temps
         self.arretee_a_la_main = arretee_a_la_main
         self.equipe_eliminee = moteur.equipe_eliminee
+        self.fin = moteur.fin
+        self.survivante = moteur.survivante
+        self.prolongation = moteur.prolongation
+        self.peut_continuer = moteur.peut_prolonger()  # la dernière équipe peut continuer seule
 
         vivantes = Counter((f.nid, f.type_fourmi) for f in graph.fourmis if f.est_vivante)
         self.equipes = [
@@ -67,6 +71,13 @@ class Bilan:
         return None
 
     def raison(self):
+        if self.fin == "derniere_equipe":
+            return (f"Il ne reste que {self.survivante.nom_equipe} : toutes les autres équipes "
+                    f"sont éliminées. Elle peut continuer seule.")
+        if self.fin == "toutes_eliminees" and self.prolongation:
+            return f"{self.survivante.nom_equipe} a continué seule jusqu'à sa dernière fourmi."
+        if self.fin == "toutes_eliminees":
+            return "Toutes les équipes sont éliminées."
         if self.equipe_eliminee is not None:
             stats = self.equipe_eliminee.stats
             return (

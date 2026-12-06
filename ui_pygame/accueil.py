@@ -4,6 +4,7 @@ Chaque fichier JSON du dossier "data" devient une carte avec sa miniature, sa
 description et les effectifs de fourmis conseillés (son "preset").
 """
 
+import importlib.util
 import math
 from pathlib import Path
 
@@ -90,8 +91,13 @@ def dessiner_miniature(donnees, taille):
     return image
 
 
+def panda3d_installe():
+    """Vrai si tout ce qu'il faut pour la vue 3D est installé (sans le charger : c'est long)."""
+    return all(importlib.util.find_spec(nom) is not None for nom in ("panda3d", "simplepbr", "numpy"))
+
+
 class Accueil:
-    def __init__(self, ecran, polices, terre):
+    def __init__(self, ecran, polices, terre, avec_3d=False):
         self.ecran = ecran
         self.polices = polices
         self.terre = terre  # le motif de terre de la fenêtre principale
@@ -100,6 +106,9 @@ class Accueil:
         self.miniatures = {}
         self.rects = []  # [(rect, carte)]
         self.horloge = pygame.time.Clock()
+        self.panda3d = panda3d_installe()
+        self.avec_3d = avec_3d and self.panda3d  # la case "Ouvrir aussi la vue 3D"
+        self.rect_3d = pygame.Rect(0, 0, 0, 0)
 
     def choisir(self):
         """Affiche les cartes jusqu'au choix. Renvoie les infos de la carte, ou None."""
@@ -112,16 +121,24 @@ class Accueil:
                     return None
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                     return None
+                if ev.type == pygame.KEYDOWN and ev.key == pygame.K_d:
+                    self._basculer_3d()
                 if ev.type == pygame.KEYDOWN and pygame.K_1 <= ev.key <= pygame.K_9:
                     numero = ev.key - pygame.K_1
                     if numero < len(self.cartes):
                         return self.cartes[numero]
                 if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if self.rect_3d.collidepoint(ev.pos):
+                        self._basculer_3d()
                     for rect, carte in self.rects:
                         if rect.collidepoint(ev.pos):
                             return carte
             self._dessiner(temps)
             pygame.display.flip()
+
+    def _basculer_3d(self):
+        if self.panda3d:
+            self.avec_3d = not self.avec_3d
 
     # ---------- Le dessin ----------
 
@@ -168,9 +185,35 @@ class Accueil:
             self._dessiner_carte(ecran, carte, rect, survol, i + 1)
             self.rects.append((rect, carte))
 
-        aide = "Cliquez sur une carte (ou tapez son numéro)    ·    Échap : quitter"
+        bas_cartes = haut + rangees * (HAUTEUR_CARTE + ECART)
+        self._dessiner_case_3d(ecran, (largeur // 2, min(hauteur - 58, bas_cartes + 34)), souris)
+
+        aide = "Cliquez sur une carte (ou tapez son numéro)    ·    D : vue 3D    ·    Échap : quitter"
         image = self.polices["aide"].render(aide, True, C.TEXTE_INACTIF)
         ecran.blit(image, image.get_rect(midbottom=(largeur // 2, hauteur - 16)))
+
+    def _dessiner_case_3d(self, ecran, centre, souris):
+        """La case à cocher "Ouvrir aussi la vue 3D", grisée si Panda3D manque."""
+        texte = "Ouvrir aussi la vue 3D (Panda3D)"
+        if not self.panda3d:
+            texte += "  —  à installer : pip install panda3d"
+        image = self.polices["bouton"].render(texte, True, C.TEXTE if self.panda3d else C.TEXTE_INACTIF)
+        case = pygame.Rect(0, 0, 24, 24)
+        total = case.w + 12 + image.get_width()
+        case.midleft = (centre[0] - total // 2, centre[1])
+        self.rect_3d = pygame.Rect(case.x - 8, case.y - 8, total + 16, case.h + 16)
+        survol = self.panda3d and self.rect_3d.collidepoint(souris)
+        fond = pygame.Surface(self.rect_3d.size, pygame.SRCALPHA)
+        pygame.draw.rect(fond, (*C.PANNEAU, 225), fond.get_rect(), border_radius=12)
+        ecran.blit(fond, self.rect_3d)
+        if survol:
+            pygame.draw.rect(ecran, C.OR, self.rect_3d, 2, border_radius=12)
+        pygame.draw.rect(ecran, C.BOUTON_ACTIF if self.avec_3d else C.BOUTON_INACTIF, case, border_radius=5)
+        pygame.draw.rect(ecran, C.OR if survol else C.PANNEAU_CLAIR, case, 2, border_radius=5)
+        if self.avec_3d:  # la coche
+            pygame.draw.lines(ecran, C.TEXTE, False, [(case.x + 5, case.centery), (case.x + 10, case.bottom - 6),
+                                                       (case.right - 5, case.y + 6)], 3)
+        ecran.blit(image, image.get_rect(midleft=(case.right + 12, case.centery)))
 
     def _dessiner_carte(self, ecran, carte, rect, survol, numero):
         pygame.draw.rect(ecran, (0, 0, 0), rect.move(0, 7), border_radius=16)

@@ -2,6 +2,7 @@
 
 Choisir la carte à l'écran :   python main.py
 Ouvrir directement un graphe : python main.py chemin/vers/graphe.json
+Avec la vue 3D (Panda3D) :     python main.py --3d   (ou la case à cocher de l'accueil)
 Ancienne fenêtre tkinter :     python main.py --tk
 """
 
@@ -17,10 +18,10 @@ from model.enums import GameState
 GRAPHE_PAR_DEFAUT = Path(__file__).parent / "data" / "graphe_grand.json"
 
 
-def lancer_pygame(chemin=None):
+def lancer_pygame(chemin=None, avec_3d=False):
     from ui_pygame.lanceur import lancer
 
-    lancer(chemin)
+    lancer(chemin, avec_3d)
 
 
 def lancer_tkinter(graph, positions):
@@ -89,7 +90,7 @@ def main():
         print(f'Installez-le avec :  "{sys.executable}" -m pip install pygame-ce')
         print("(ou lancez l'ancienne fenêtre avec : python main.py --tk)")
         sys.exit(1)
-    lancer_pygame(chemin)
+    lancer_pygame(chemin, "--3d" in options)
 
 
 # Ce test est vrai seulement si ce fichier est lancé directement

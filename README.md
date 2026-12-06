@@ -1,13 +1,23 @@
 # Une fourmilière simulée en Python
 
 Ce projet dessine une fourmilière et fait marcher des fourmis dedans.
-L'affichage utilise `pygame-ce`, plus fluide et plus joli que `tkinter`.
+L'affichage utilise `pygame-ce`, plus fluide et plus joli que `tkinter`. Une
+**vue 3D** (Panda3D) peut s'ouvrir en plus, dans une deuxième fenêtre.
 
 ## Installer puis lancer
 
 ```bash
 python -m pip install -r requirements.txt
 python main.py
+```
+
+`requirements.txt` installe aussi Panda3D, panda3d-simplepbr et numpy, pour la vue 3D.
+Elle est facultative : sans eux, tout le reste marche et la case de la vue 3D est grisée.
+
+Pour ouvrir la vue 3D dès le départ (sinon, cochez la case de l'accueil) :
+
+```bash
+python main.py --3d
 ```
 
 L'ancienne fenêtre `tkinter` existe toujours, sans rien à installer :
@@ -68,6 +78,7 @@ Un fichier de carte peut avoir, en plus des noeuds, arêtes et zones :
 | clic droit (ou molette enfoncée) + glisser, flèches | déplacer la carte |
 | molette sur la carte | zoomer autour de la souris |
 | F | voir tout le terrain |
+| D | ouvrir / fermer la vue 3D |
 | Espace | pause / reprendre |
 | N | un pas |
 | Entrée | lancer / arrêter |
@@ -77,7 +88,8 @@ Un fichier de carte peut avoir, en plus des noeuds, arêtes et zones :
 | 1 à 5 | mettre une équipe en avant (ou l'enlever) |
 | 0 | toutes les équipes nettes |
 | A | poser de l'acide |
-| + / - | vitesse |
+| C | laisser la dernière équipe continuer seule |
+| + / - | vitesse : pause, x0,25, x0,5, x0,75, puis x1 à x20 |
 | Échap | annuler la galerie en cours ou le mode acide |
 
 La case **Double sens** est cochée au départ. Décochez la pour créer une arête à
@@ -88,6 +100,55 @@ pour la limiter au sens du départ vers l'arrivée.
 
 La simulation demande au moins un nid et une nourriture. Pour modifier le graphe
 pendant qu'elle tourne, cliquez d'abord sur **Arrêter Simulation**.
+
+## La vue 3D
+
+Cochez **Ouvrir aussi la vue 3D (Panda3D)** sous les cartes de l'accueil (ou tapez
+D). Une deuxième fenêtre s'ouvre avec la même partie en 3D, dans le style du
+diorama Blender (`rendu_3d/`) : sable orangé tacheté posé dans une boîte en bois,
+galeries creusées avec leurs rebords, rochers moussus, cailloux, touffes d'herbe,
+champignons crème à pois roses et champignons corail, racines vernies en arche,
+nids (trou, oeufs, drapeau), marécages avec roseaux et nénuphars, tas de graines
+qui diminuent et fourmis brillantes animées.
+
+Ce que la 3D montre en plus de la 2D :
+
+- les **phéromones** sont des traînées de brume, turquoise (déplacement) ou violette
+  (nourriture), avec un filet lumineux au milieu ; une vague de lumière court le long
+  de la traînée, et plus il y a de phéromone, plus la brume est large et dense ;
+- l'**acide** est un nuage vert qui grossit et fonce quand le taux monte. Dans une
+  galerie, il avance depuis la salle d'où il vient et la remplit au moment où il
+  devient assez fort pour gagner la salle d'en face ;
+- une fourmi **intoxiquée** verdit, titube, s'entoure d'un halo vert et laisse monter
+  des bulles ;
+- les **voleuses** sont tout en noir et cagoulées, avec un pied-de-biche rouge dans le
+  dos ; leur foulard, la fente de la cagoule et leur sac de butin sont aux couleurs de
+  l'équipe ;
+- les **guerrières** portent un treillis camouflé, un casque militaire avec une bande
+  aux couleurs de l'équipe et des grenades sur le dos : celle du milieu est l'acide,
+  vert vif tant qu'elle en a ;
+- il n'y a pas de passerelles dans les marécages : les fourmis y nagent, à moitié
+  dans l'eau. (La 2D garde ses pontons.)
+
+Le relief vient du même code que la version Blender (`rendu_3d/geometrie.py`). Le
+rendu utilise simplepbr : matériaux physiques, ombres douces du soleil et tonemap
+filmique. La construction prend quelques secondes sur les grandes cartes, puis la
+vue tourne autour de 50 images par seconde avec la fenêtre 2D.
+
+La fenêtre 3D ne calcule rien : à chaque image, la fenêtre pygame fait avancer la
+simulation, puis la 3D relit le même graphe et les mêmes fourmis. Tout ce qui se
+fait dans la fenêtre 2D (vitesse, pause, acide, mise en avant d'une équipe,
+nouvelles salles) se voit donc aussitôt en 3D.
+
+| Commande dans la fenêtre 3D | Effet |
+|---|---|
+| clic gauche + glisser | tourner autour du terrain |
+| clic droit + glisser, flèches | se déplacer |
+| molette | zoomer |
+| F | tout voir |
+
+Fermer la fenêtre 3D (sa croix, ou D dans la fenêtre 2D) ne touche pas à la
+partie. Le choix est gardé quand on change de carte.
 
 ## Les phéromones
 
@@ -147,8 +208,9 @@ y prennent une unité à la fois.
    mangent plus et s'épuisent : elles meurent en moins de 30 secondes. Les
    guerrières n'attaquent plus, les voleuses ne volent plus, les pompiers
    n'éteignent plus et perdent leur casque, leur réservoir et leur protection.
-3. La simulation **s'arrête** quand la dernière fourmi de cette équipe est morte.
-4. Une fenêtre de **bilan** s'ouvre : durée, nourriture prise, lieux encore acides
+3. Une équipe est **éliminée** quand sa dernière fourmi est morte.
+4. La simulation **s'arrête** quand il ne reste **qu'une seule équipe** en vie.
+5. Une fenêtre de **bilan** s'ouvre : durée, nourriture prise, lieux encore acides
    puis, pour chaque équipe classée, ses fourmis en vie sur nées, ses mortes
    (acide ou faim), sa nourriture (récoltée, volée, perdue, réserve), ses attaques
    et les salles éteintes par ses pompiers.
@@ -156,6 +218,12 @@ y prennent une unité à la fois.
 **Voir la carte** ferme le bilan sans rien effacer (B le rouvre). **Nouvelle
 partie** remet le terrain comme avant le lancement. Arrêter la simulation à la
 main montre aussi le bilan.
+
+**Continuer avec …** (ou la touche C, ou le bouton Continuer du panneau) relance la
+partie : la dernière équipe joue seule jusqu'à la mort de sa dernière fourmi, puis
+un nouveau bilan s'ouvre. Seuls l'acide et la faim peuvent encore la tuer : elle
+peut tenir longtemps, et **Arrêter** reste possible à tout moment. Sur une carte à
+un seul nid, la partie va directement jusqu'à la mort de l'équipe.
 
 Une équipe lancée sans exploratrice ne peut pas perdre.
 
@@ -301,6 +369,12 @@ ui_pygame/decor.py                galeries, salles, nids, fleurs, pontons
 ui_pygame/effets.py               eau, phéromones, acide, nourriture, réserves
 ui_pygame/widgets.py              boutons, compteurs et curseur
 ui_pygame/fenetre_bilan.py        la fenêtre de bilan de fin
+ui_3d/vue.py                      la fenêtre 3D (Panda3D) : lumière, caméra, fourmis, acide, phéromones
+ui_3d/diorama.py                  le décor façon Blender : sable, boîte en bois, rochers, herbe, champignons...
+ui_3d/maillages.py                maillages numpy envoyés à Panda3D (sphères, tubes, copies en série)
+ui_3d/brume.py                    la brume (phéromones, acide, halos, bulles) : un petit shader GLSL
+ui_3d/fourmis_3d.py               les quatre styles de fourmis en 3D et leurs 8 positions de pattes
+ui_3d/formes.py                   sphère, cylindre, cône, boîte, disque, bande faits à la main
 ui/                               l'ancienne fenêtre tkinter (python main.py --tk)
 ```
 

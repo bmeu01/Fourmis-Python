@@ -27,7 +27,7 @@ class FenetreBilan:
     "couleur_de(nid)" renvoie la couleur d'une équipe.
     """
 
-    def __init__(self, bilan, polices, icone, couleur_de, fermer, nouvelle_partie=None):
+    def __init__(self, bilan, polices, icone, couleur_de, fermer, nouvelle_partie=None, continuer=None):
         self.bilan = bilan
         self.polices = polices
         self.icone = icone
@@ -35,6 +35,10 @@ class FenetreBilan:
         self.boutons = [W.Bouton("Fermer" if nouvelle_partie is None else "Voir la carte", fermer)]
         if nouvelle_partie is not None:
             self.boutons.append(W.Bouton("Nouvelle partie", nouvelle_partie, icone=W.picto_lecture))
+        self.continuer = continuer
+        if continuer is not None:  # il ne reste qu'une équipe : elle peut jouer seule jusqu'à sa mort
+            self.boutons.append(W.Bouton(f"Continuer avec {bilan.survivante.nom_equipe}", continuer,
+                                         icone=W.picto_lecture))
         self.rect = pygame.Rect(0, 0, 0, 0)
 
     def placer(self, taille):
@@ -45,8 +49,10 @@ class FenetreBilan:
         self.rect.center = (largeur // 2, hauteur // 2)
         x = self.rect.right - MARGE
         for bouton in reversed(self.boutons):
-            bouton.placer(x - 170, self.rect.bottom - 56, 170, 38)
-            x -= 182
+            texte = bouton.texte() if callable(bouton.texte) else bouton.texte
+            largeur = max(170, self.polices["bouton"].size(texte)[0] + 56)
+            bouton.placer(x - largeur, self.rect.bottom - 56, largeur, 38)
+            x -= largeur + 12
 
     # ---------- Les événements ----------
 
@@ -55,6 +61,8 @@ class FenetreBilan:
             for bouton in self.boutons:
                 if bouton.clic(ev.pos):
                     return
+        elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_c and self.continuer is not None:
+            self.continuer()
         elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_b):
             self.boutons[0].action()
 

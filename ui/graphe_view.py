@@ -417,8 +417,7 @@ class GrapheView(tk.Frame):
         if self.moteur.terminee:
             # Une équipe est éliminée : la partie s'arrête et le bilan s'affiche
             self.prochaine_image = None
-            nom = self.moteur.equipe_eliminee.nom_equipe
-            self._afficher_message(f"Partie terminée : {nom} est éliminée")
+            self._afficher_message("Partie terminée : " + Bilan(self.moteur).raison())
             messagebox.showinfo("Bilan de la simulation", Bilan(self.moteur).texte(), parent=self)
         # Les mortes restent un court moment : la boucle continue jusqu'à leur retrait
         elif self.graph.fourmis:

@@ -1,6 +1,7 @@
 """Ouvre la fenêtre pygame et enchaîne l'accueil et les cartes.
 
 accueil (choix de la carte) -> simulation -> bouton "Cartes" -> accueil ...
+La fenêtre 3D (Panda3D), si elle est demandée, suit la carte ouverte.
 """
 
 import pygame
@@ -10,8 +11,9 @@ from ui_pygame.accueil import Accueil
 from ui_pygame.application import Application, creer_polices, creer_terre
 
 
-def lancer(chemin=None):
-    """Sans "chemin", commence par l'écran de choix de la carte."""
+def lancer(chemin=None, avec_3d=False):
+    """Sans "chemin", commence par l'écran de choix de la carte.
+    "avec_3d" ouvre aussi la fenêtre 3D (Panda3D) ; l'accueil permet de changer d'avis."""
     pygame.init()
     largeur_bureau, hauteur_bureau = pygame.display.get_desktop_sizes()[0]
     taille = (min(1600, largeur_bureau - 60), min(960, hauteur_bureau - 90))
@@ -22,11 +24,15 @@ def lancer(chemin=None):
     infos = infos_carte(chemin) if chemin is not None else None
     while True:
         if infos is None:
-            infos = Accueil(ecran, polices, terre).choisir()
+            accueil = Accueil(ecran, polices, terre, avec_3d)
+            infos = accueil.choisir()
+            avec_3d = accueil.avec_3d  # le choix est gardé pour la carte suivante
             if infos is None:
                 break  # fenêtre fermée depuis l'accueil
         graph, positions = charger_json(infos["chemin"])
-        suite = Application(ecran, graph, positions, infos, polices, terre).executer()
+        application = Application(ecran, graph, positions, infos, polices, terre, avec_3d)
+        suite = application.executer()
+        avec_3d = application.avec_3d  # la touche D a pu l'ouvrir ou la fermer
         if suite != "cartes":
             break
         infos = None
