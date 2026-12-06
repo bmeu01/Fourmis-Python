@@ -23,7 +23,7 @@ from rendu_3d.outils_blender import (
     objet,
 )
 
-TAILLES = {"GUERRIERE": 1.3, "POMPIER": 1.15}  # par rapport à une exploratrice
+TAILLES = {"VOLEUSE": 1.08, "GUERRIERE": 1.15, "POMPIER": 1.3}  # par rapport à une exploratrice
 # Une vraie fourmi serait invisible à l'échelle du plateau : on l'agrandit
 ECHELLE_FOURMI = 1.6
 Z_FOURMI = 0.001  # au-dessus du sable

@@ -47,6 +47,12 @@ RAYON_EAU = 62  # pixels autour d'un noeud du marécage
 LARGEUR_EAU = 85  # pixels de large le long d'un tunnel du marécage
 MARGE_DESSIN = 60  # pixels laissés autour du graphe quand on fait défiler
 
+# Les zones fleuries, interdites aux guerrières : des fleurs roses à coeur jaune
+ROSE = "#F48FB1"
+COEUR_FLEUR = "#FFE066"
+ESPACE_FLEURS = 28  # pixels entre deux fleurs le long d'un tunnel fleuri
+RAYON_COURONNE = 24  # distance entre le centre d'une salle fleurie et ses fleurs
+
 
 class DessinGraphe(tk.Canvas):
     """Un Canvas tkinter qui sait dessiner la fourmilière.
@@ -62,6 +68,7 @@ class DessinGraphe(tk.Canvas):
         self.positions = positions  # {noeud: (x, y)}
         self.traits = {}  # {(arete, type de phéromone): trait dessiné}
         self.sources = {}  # {source de nourriture: (cercle, jauge, texte)}
+        self.reserves = {}  # {nid: texte qui affiche sa réserve}
         self.eaux = {}  # {marécage: (formes de l'eau, texte du compteur)}
         self.sprites = {}  # {fourmi: SpriteFourmi}
         self.angles = {}  # {fourmi: direction dans laquelle elle regarde}
@@ -78,6 +85,7 @@ class DessinGraphe(tk.Canvas):
         self.delete("graphe")
         self.traits.clear()
         self.sources.clear()
+        self.reserves.clear()
         self.eaux.clear()
 
         # L'eau des marécages passe sous tout le reste
@@ -103,7 +111,19 @@ class DessinGraphe(tk.Canvas):
     def _dessiner_arete(self, arete):
         x1, y1 = self.positions[arete.depart]
         x2, y2 = self.positions[arete.arrive]
-        self.create_line(x1, y1, x2, y2, fill=GRIS_CLAIR, width=2, tags="graphe")
+        if arete.est_fleuri():
+            self.create_line(x1, y1, x2, y2, fill=ROSE, width=3, tags="graphe")
+            nombre = max(1, int(math.dist((x1, y1), (x2, y2)) // ESPACE_FLEURS))
+            for i in range(1, nombre):
+                t = i / nombre
+                # Les fleurs alternent d'un côté à l'autre du tunnel
+                cote = 7 if i % 2 else -7
+                angle = math.atan2(y2 - y1, x2 - x1)
+                fx = x1 + (x2 - x1) * t - cote * math.sin(angle)
+                fy = y1 + (y2 - y1) * t + cote * math.cos(angle)
+                self._dessiner_fleur(fx, fy, 4)
+        else:
+            self.create_line(x1, y1, x2, y2, fill=GRIS_CLAIR, width=2, tags="graphe")
 
         if not arete.double_sens:
             # La flèche s'arrête à 65 % de l'arête pour rester hors du noeud
@@ -138,6 +158,16 @@ class DessinGraphe(tk.Canvas):
                 state=tk.HIDDEN,
                 tags="graphe",
             )
+
+    def _dessiner_fleur(self, x, y, taille):
+        """Cinq pétales roses autour d'un coeur jaune."""
+        for i in range(5):
+            angle = i * 2 * math.pi / 5
+            px, py = x + taille * math.cos(angle), y + taille * math.sin(angle)
+            r = taille * 0.7
+            self.create_oval(px - r, py - r, px + r, py + r, fill=ROSE, width=0, tags="graphe")
+        r = taille * 0.55
+        self.create_oval(x - r, y - r, x + r, y + r, fill=COEUR_FLEUR, width=0, tags="graphe")
 
     # ---------- Le marécage ----------
 
@@ -199,6 +229,15 @@ class DessinGraphe(tk.Canvas):
 
         # tkinter dessine un cercle à partir de deux coins opposés d'un carré
         x, y = self.positions[noeud]
+        if noeud.est_fleuri():
+            # Une couronne de fleurs entoure la salle
+            for i in range(8):
+                angle = i * math.pi / 4
+                self._dessiner_fleur(
+                    x + RAYON_COURONNE * math.cos(angle),
+                    y + RAYON_COURONNE * math.sin(angle),
+                    4,
+                )
         cercle = self.create_oval(
             x - rayon,
             y - rayon,
@@ -212,6 +251,11 @@ class DessinGraphe(tk.Canvas):
 
         if isinstance(noeud, Nourriture):
             self._creer_jauge(noeud, cercle)
+        if isinstance(noeud, Nid):
+            self.reserves[noeud] = self.create_text(
+                x, y + rayon + 12, fill=OR, font=("TkDefaultFont", 9, "bold"), tags="graphe"
+            )
+            self._actualiser_reserve(noeud)
         if choisi:
             self.itemconfig(cercle, outline=OR, width=6)
 
@@ -251,6 +295,9 @@ class DessinGraphe(tk.Canvas):
         self.itemconfig(jauge, extent=-min(359.9, 360 * part), state=etat)
         self.itemconfig(texte, text=str(source.quantite), state=etat)
 
+    def _actualiser_reserve(self, nid):
+        self.itemconfig(self.reserves[nid], text=f"réserve {nid.stock}")
+
     # ---------- La simulation ----------
 
     def afficher_image(self, en_mouvement=True):
@@ -261,6 +308,8 @@ class DessinGraphe(tk.Canvas):
         self._actualiser_pheromones()
         for source in self.sources:
             self._actualiser_source(source)
+        for nid in self.reserves:
+            self._actualiser_reserve(nid)
         for zone in self.eaux:
             self._actualiser_marecage(zone)
         self._actualiser_fourmis()
@@ -354,6 +403,7 @@ class DessinGraphe(tk.Canvas):
                     self.numero_suivant,
                     self.couleur_equipe(fourmi.nid),
                     fourmi.type_fourmi,
+                    fourmi.poid,
                 )
                 self.numero_suivant += 1
             # Le numéro reste le même quand d'autres fourmis meurent
@@ -380,8 +430,9 @@ class DessinGraphe(tk.Canvas):
                 fourmi.a_nourriture,
                 fourmi.intoxication,
                 self.compteur_images + numero,
-                # Une guerrière sans charge perd son point vert
-                getattr(fourmi, "a_acide", True),
+                # Une guerrière sans charge perd son point vert, un pompier
+                # qui abandonne perd son point bleu
+                getattr(fourmi, "a_acide", True) and not getattr(fourmi, "abandon", False),
             )
 
     def _placer_sur_arete(self, numero, fourmi):

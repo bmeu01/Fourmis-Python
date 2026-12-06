@@ -21,6 +21,7 @@ class TypeFourmi(Enum):
     GUERRIERE = auto()
     EXPLORATRICE = auto()
     POMPIER = auto()
+    VOLEUSE = auto()
 
 
 class TypePheromone(Enum):

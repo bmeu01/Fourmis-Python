@@ -1,12 +1,14 @@
 """La guerrière se balade, puis attaque à l'acide un point proche d'un nid ennemi.
 
 Comment elle vit :
-1. elle se promène au hasard dans le graphe (sans poser de phéromone) ;
+1. elle patrouille au hasard dans le graphe (sans poser de phéromone) ;
 2. après un temps tiré au hasard, elle prépare une attaque : elle choisit un
    noeud du côté ennemi, assez proche d'un nid ennemi, que personne d'autre
    n'a déjà choisi ;
 3. elle y va par le plus court chemin et y verse son acide ;
-4. elle recommence à se promener, et un nouveau temps au hasard démarre.
+4. elle recommence à patrouiller, et un nouveau temps au hasard démarre.
+
+Elle n'entre jamais dans une zone fleurie : ses pattes piétineraient les fleurs.
 
 Les guerrières n'attaquent donc pas toutes en même temps, ni au même endroit.
 """
@@ -17,8 +19,8 @@ from model.enums import TypeFourmi
 from model.fourmis import SEUIL_FAIM, Fourmis
 
 # Secondes de promenade avant une attaque, tirées au hasard entre ces deux valeurs
-ATTENTE_MIN = 10
-ATTENTE_MAX = 40
+ATTENTE_MIN = 5
+ATTENTE_MAX = 20
 # Une cible est à au plus PORTEE arêtes d'un nid ennemi
 PORTEE = 2
 
@@ -28,6 +30,7 @@ class Guerriere(Fourmis):
     resistance_acide = 0.9
     sensibilite_acide = 0.3  # l'acide l'intoxique beaucoup moins vite
     poid = 2
+    entre_zone_fleurie = False
 
     def __init__(self, id_fourmis, nid):
         super().__init__(id_fourmis, nid)
@@ -57,8 +60,9 @@ class Guerriere(Fourmis):
             for noeud, distance in chez_eux.items():
                 proche = distance <= PORTEE
                 cote_ennemi = distance < chez_moi.get(noeud, float("inf"))
-                # Pas les nids eux-mêmes, ni le marécage (on s'y perd)
-                if proche and cote_ennemi and noeud not in graph.nids and noeud.zone is None:
+                # Pas les nids, ni le marécage (on s'y perd), ni les zones fleuries
+                interdit = noeud in graph.nids or noeud.zone is not None or noeud.est_fleuri()
+                if proche and cote_ennemi and not interdit:
                     cibles.append(noeud)
         return cibles
 
@@ -94,7 +98,7 @@ class Guerriere(Fourmis):
             self.finirAttaque()
 
     def prendreArete(self, graph):
-        """Mange au nid si elle a faim, attaque si elle est prête, sinon se promène."""
+        """Mange au nid si elle a faim, attaque si elle est prête, sinon patrouille."""
         if self.energie < SEUIL_FAIM:
             self.rentrerAuNid()
             return
@@ -106,4 +110,4 @@ class Guerriere(Fourmis):
                 return
             self.finirAttaque()  # aucune cible ou aucun chemin : elle réessaiera plus tard
 
-        self.marcherAuHasard()
+        self.patrouiller()

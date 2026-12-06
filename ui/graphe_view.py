@@ -19,8 +19,10 @@ DUREE_IMAGE_MAX = 0.1  # en secondes : évite un grand saut si la fenêtre se fi
 FOURMIS_PAR_DEFAUT = 10  # exploratrices
 POMPIERS_PAR_DEFAUT = 2
 GUERRIERES_PAR_DEFAUT = 1
+VOLEUSES_PAR_DEFAUT = 1
 FOURMIS_MAX = 100  # par type et par nid
 VITESSE_MAX = 20  # valeur la plus haute du curseur de vitesse
+PAS_MANUEL = 0.5  # secondes simulées par clic sur "Un pas"
 
 DISTANCE_MIN_NOEUDS = 40  # en pixels, pour que deux noeuds ne se touchent pas
 RAYON_CLIC = 20  # en pixels autour du centre d'un noeud
@@ -66,6 +68,7 @@ class GrapheView(tk.Frame):
         self.nombre_fourmis = tk.StringVar()  # les exploratrices
         self.nombre_pompiers = tk.StringVar()
         self.nombre_guerrieres = tk.StringVar()
+        self.nombre_voleuses = tk.StringVar()
         self.vitesse = tk.IntVar(value=1)  # 1 est la vitesse normale
         self.mode_acide = tk.BooleanVar(value=False)  # un clic pose de l'acide
 
@@ -96,6 +99,9 @@ class GrapheView(tk.Frame):
         self._ajouter_champ(
             barre, "Guerrières (vert)", self.nombre_guerrieres, GUERRIERES_PAR_DEFAUT
         )
+        self._ajouter_champ(
+            barre, "Voleuses (orange)", self.nombre_voleuses, VOLEUSES_PAR_DEFAUT
+        )
 
         # Le curseur reste actif pendant la simulation. La position 0 met en pause.
         tk.Label(barre, text="Vitesse :").pack(side=tk.LEFT, padx=(20, 5))
@@ -108,6 +114,12 @@ class GrapheView(tk.Frame):
             variable=self.vitesse,
         )
         curseur.pack(side=tk.LEFT)
+
+        # Avance la simulation d'un seul pas, puis la laisse en pause
+        self.btn_pas = tk.Button(
+            barre, text="Un pas", state=tk.DISABLED, command=self._avancer_d_un_pas
+        )
+        self.btn_pas.pack(side=tk.LEFT, padx=(8, 0))
 
         # Ce bouton reste actif pendant la simulation pour verser de l'acide en direct
         bouton_acide = tk.Checkbutton(
@@ -328,8 +340,13 @@ class GrapheView(tk.Frame):
             self._lancer_simulation()
 
     def _lire_effectifs(self):
-        """Renvoie [exploratrices, pompiers, guerrières] ou None si invalide."""
-        variables = (self.nombre_fourmis, self.nombre_pompiers, self.nombre_guerrieres)
+        """Renvoie [exploratrices, pompiers, guerrières, voleuses] ou None si invalide."""
+        variables = (
+            self.nombre_fourmis,
+            self.nombre_pompiers,
+            self.nombre_guerrieres,
+            self.nombre_voleuses,
+        )
         try:
             effectifs = [int(variable.get()) for variable in variables]
         except ValueError:  # un champ ne contient pas un nombre entier
@@ -353,6 +370,7 @@ class GrapheView(tk.Frame):
         self._redessiner()
         self.game_state = GameState.SIMULATION
         self.btn_start.config(text="Arrêter Simulation")
+        self.btn_pas.config(state=tk.NORMAL)
         self._activer_edition(False)
         self._afficher_message("Simulation en cours...")
 
@@ -367,11 +385,23 @@ class GrapheView(tk.Frame):
             self.prochaine_image = None
 
         self.moteur.stop_sim()
+        self.btn_pas.config(state=tk.DISABLED)
         self.game_state = GameState.CONSTRUCTION
         self.zone_dessin.effacer_fourmis()
         self._activer_edition(True)
         self._redessiner()  # les traits de phéromones disparaissent
         self._actualiser_etat()
+
+    def _avancer_d_un_pas(self):
+        """Met en pause puis avance de PAS_MANUEL secondes simulées."""
+        if self.moteur is None or self.game_state != GameState.SIMULATION:
+            return
+        self.vitesse.set(0)
+        self.moteur.avancer(PAS_MANUEL)
+        self.zone_dessin.afficher_image(en_mouvement=True)
+        self._afficher_message(
+            f"En pause : chaque clic sur \"Un pas\" avance de {PAS_MANUEL} s"
+        )
 
     def _animer(self):
         """Calcule puis affiche une image. Demande ensuite l'image suivante."""

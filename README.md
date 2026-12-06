@@ -29,6 +29,7 @@ La même commande ouvre n'importe quel autre fichier JSON.
 3. Réglez le nombre de fourmis de chaque type par nid, de 0 à 100.
 4. Cliquez sur **Lancer Simulation**.
 5. Réglez la **Vitesse** de 0 à 20. La position 0 met en pause.
+6. **Un pas** met en pause puis avance la simulation de 0,5 seconde à chaque clic.
 
 La case **Double sens** est cochée au départ. Décochez la pour créer une arête à
 sens unique. Une flèche montre alors le sens.
@@ -60,12 +61,64 @@ rapporte et mange seulement dans son propre nid.
 
 | Type | Repère | Ce qu'elle fait |
 |---|---|---|
-| Exploratrice | petite | cherche la nourriture et la rapporte |
-| Pompier | grande avec un point bleu | va vers l'acide et l'éteint |
-| Guerrière | grande avec un point vert | pose de l'acide près des nids ennemis |
+| Type | Poids | Repère | Ce qu'elle fait |
+|---|---|---|---|
+| Exploratrice | 1 | la plus petite | cherche la nourriture et la rapporte à la réserve du nid |
+| Voleuse | 1,5 | point orange | vole la réserve des nids ennemis par le chemin le moins encombré |
+| Guerrière | 2 | point vert | pose de l'acide près des nids ennemis |
+| Pompier | 3 | la plus grande, point bleu | éteint l'acide à moins de 4 noeuds de son nid ; accourt au nid si le nid est touché |
 
-La guerrière perd son point vert après l'attaque. Elle retourne alors se
-recharger à son nid. Avec un seul nid, elle reste chez elle.
+Chaque fourmi est dessinée un peu plus grosse quand son poids augmente : 15 % de
+plus par unité de poids. Le poids compte aussi dans la place prise dans une salle.
+
+Tant qu'elles n'ont pas d'attaque ou d'acide à traiter, les guerrières et les
+pompiers patrouillent au hasard sans faire demi-tour. La guerrière perd son point
+vert après l'attaque.
+
+**Alerte au nid** : dès qu'il y a de l'acide sur un nid, tous les pompiers de cette
+équipe laissent le reste et y vont par le plus court chemin.
+
+**Zone de défense** : un pompier éteint seulement l'acide à moins de 4 noeuds
+(3 arêtes au plus) de son nid. Il éteint tout, même l'acide posé par une équipière.
+Plus loin, il laisse faire et patrouille.
+
+**Abandon** : le pompier ne meurt jamais de l'acide, seulement de faim. Mais si les
+pompiers sont les seuls survivants de leur équipe, ils abandonnent : ils perdent
+leur point bleu, n'éteignent plus, ne mangent plus et l'acide les intoxique. Ils
+errent jusqu'à en mourir.
+
+Une guerrière attaque toutes les 5 à 20 secondes, si elle a assez d'énergie pour
+traverser le terrain.
+
+Sous chaque nid, **réserve** compte la nourriture rapportée. Les voleuses ennemies
+y prennent une unité à la fois.
+
+## Les trois chemins
+
+| Chemin | Qui | Coût d'un tunnel |
+|---|---|---|
+| Le plus court | pompiers, guerrières, retour au nid | longueur |
+| Le moins encombré | voleuses | longueur × (1 + 3 × (occupation du tunnel + occupation de la salle)) |
+| Accessible | guerrières | longueur, sans les salles et tunnels fleuris |
+
+Les trois utilisent Dijkstra (`deplacementDijkstra` dans `model/fourmis.py`), en
+O((N + A) log N). Le calcul est refait à chaque salle, donc un lieu qui se remplit
+ou devient trop acide est évité tout de suite.
+
+## Les zones fleuries
+
+Une salle ou un tunnel avec `"accessibilite": "FLEURI"` est couvert de fleurs. Les
+guerrières n'y entrent pas : elles piétineraient les fleurs. Les autres fourmis
+y passent normalement. C'est l'équivalent du chemin PMR du sujet.
+
+Les fleurs ne doivent jamais couper un nid du reste du terrain : chaque nid garde
+un accès sans fleurs, sinon ses guerrières ne pourraient plus attaquer.
+
+## Le marécage
+
+Au milieu du terrain, il relie les deux camps. Toutes les équipes partagent sa
+capacité. Dedans, les fourmis marchent au hasard, sans poser de phéromone, et
+traversent les tunnels deux fois moins vite. L'acide n'y entre jamais.
 
 ## La nourriture et la faim
 
@@ -100,6 +153,8 @@ model/fourmis.py                  ce que toutes les fourmis savent faire
 model/exploratrice.py             la fourmi qui rapporte la nourriture
 model/pompier.py                  la fourmi qui éteint l'acide
 model/guerriere.py                la fourmi qui pose de l'acide
+model/voleuse.py                  la fourmi qui vole les réserves ennemies
+model/marecage.py                 la zone partagée au milieu du terrain
 simulation/moteur_simulation.py   fait avancer les fourmis
 ui/graphe_view.py                 les boutons et la modification du graphe
 ui/dessin_graphe.py               le dessin du graphe et des phéromones

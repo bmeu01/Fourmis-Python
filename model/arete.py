@@ -58,6 +58,17 @@ class Arete(Racine):
             return self.depart
         raise ValueError("Ce noeud n'appartient pas à cette arête.")
 
+    def zone_traversee(self):
+        """Renvoie la zone (le marécage) si les deux bouts y sont, sinon None."""
+        zone = self.depart.zone
+        if zone is not None and zone is self.arrive.zone:
+            return zone
+        return None
+
+    def protege_de_l_acide(self):
+        """Un tunnel à l'intérieur du marécage reste sans acide."""
+        return self.zone_traversee() is not None
+
     # ---------- Phéromones ----------
 
     def ajouter_pheromone(self, equipe, type_pheromone, quantite=1.0):

@@ -24,7 +24,7 @@ from rendu_3d.outils_blender import PREFIXE, objet
 # Emplacements de matériaux
 CORPS, NOIR, JAUNE, METAL, KAKI, LUEUR = range(6)
 
-TAILLES = {"EXPLORATRICE": 1.0, "POMPIER": 1.08, "GUERRIERE": 1.12}
+TAILLES = {"EXPLORATRICE": 1.0, "VOLEUSE": 1.04, "GUERRIERE": 1.08, "POMPIER": 1.15}
 FOULEE = 0.075  # mètres parcourus pendant un pas complet (gauche + droite)
 JAMBE = 0.6  # balancement des jambes, en radians
 BRAS = 0.45

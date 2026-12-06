@@ -7,16 +7,14 @@ from model.enums import TypeFourmi
 MORTE = "#696969"
 BLANC = "#FFFFFF"
 
-# Les pompiers et les guerrières sont plus grands que les exploratrices
-ECHELLES = {
-    TypeFourmi.EXPLORATRICE: 1.0,
-    TypeFourmi.POMPIER: 1.35,
-    TypeFourmi.GUERRIERE: 1.35,
-}
+# La taille suit le poids : chaque unité de poids en plus grandit la fourmi de 15 %.
+# Exploratrice (1) : x1, voleuse (1,5) : x1,08, guerrière (2) : x1,15, pompier (3) : x1,3
+CROISSANCE_PAR_POIDS = 0.15
 # Point sur l'abdomen qui montre le métier : (couleur, contour)
 INSIGNES = {
     TypeFourmi.POMPIER: ("#1E90FF", "#FFFFFF"),  # réserve d'eau
     TypeFourmi.GUERRIERE: ("#ADFF2F", "#000000"),  # réserve d'acide
+    TypeFourmi.VOLEUSE: ("#FF8C00", "#000000"),  # sac du butin
 }
 RAYON_INSIGNE = 2.6
 MIETTE = "#32CD32"  # la nourriture tenue dans la bouche, verte comme sa source
@@ -66,11 +64,11 @@ def melanger(couleur_a, couleur_b, part):
 class SpriteFourmi:
     """Crée les formes d'une fourmi une seule fois puis les déplace."""
 
-    def __init__(self, canvas, numero, couleur, type_fourmi):
+    def __init__(self, canvas, numero, couleur, type_fourmi, poid=1):
         self.canvas = canvas
         self.numero = numero  # fixe la file et le rythme de cette fourmi
         self.couleur = couleur  # la couleur de son équipe
-        self.echelle = ECHELLES[type_fourmi]
+        self.echelle = 1 + CROISSANCE_PAR_POIDS * (poid - 1)
         self.couleurs = None  # (vivante, teinte) actuellement à l'écran
 
         # L'ordre de création compte : le corps passe par-dessus les pattes

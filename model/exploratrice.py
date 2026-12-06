@@ -27,6 +27,7 @@ class Exploratrice(Fourmis):
         if noeud is self.nid:
             if self.a_nourriture:
                 self.a_nourriture = False
+                noeud.stock += 1  # la nourriture rejoint la réserve du nid
                 self.noeud_origine = None
             self.chemin.clear()  # un nouveau trajet commence ici
 

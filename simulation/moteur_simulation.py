@@ -7,8 +7,10 @@ from model.arete import Arete
 from model.enums import GameState
 from model.exploratrice import Exploratrice
 from model.guerriere import Guerriere
+from model.marecage import RALENTISSEMENT
 from model.nourriture import Nourriture
 from model.pompier import Pompier
+from model.voleuse import Voleuse
 
 SECONDES_PAR_LONGUEUR = 0.2  # temps de marche pour une unité de longueur
 DELAI_ENTRE_DEPARTS = 0.2  # secondes entre les départs de deux fourmis d'un nid
@@ -24,7 +26,13 @@ class MoteurSimulation:
     """
 
     def __init__(
-        self, graph, state, fourmis_par_nid=5, pompiers_par_nid=0, guerrieres_par_nid=0
+        self,
+        graph,
+        state,
+        fourmis_par_nid=5,
+        pompiers_par_nid=0,
+        guerrieres_par_nid=0,
+        voleuses_par_nid=0,
     ):
         self.graph = graph
         self.state = state
@@ -33,6 +41,7 @@ class MoteurSimulation:
             Exploratrice: fourmis_par_nid,
             Pompier: pompiers_par_nid,
             Guerriere: guerrieres_par_nid,
+            Voleuse: voleuses_par_nid,
         }
         self.vitesse = 1  # multiplie le temps : 0 met en pause, 2 va deux fois plus vite
         self.stocks = {}  # {nourriture: quantité au lancement}
@@ -49,11 +58,13 @@ class MoteurSimulation:
             n: n.quantite for n in self.graph.noeuds if isinstance(n, Nourriture)
         }
         for nid in self.graph.nids:
+            nid.stock = 0  # les réserves des nids partent de zéro
             self.spawn_ants(nid)
 
     def spawn_ants(self, nid):
         """Crée les fourmis dans leur nid."""
         classes = [c for c, nombre in self.effectifs.items() for _ in range(nombre)]
+        nid.non_pompiers_au_depart = sum(1 for c in classes if c is not Pompier)
         for numero, classe in enumerate(classes):
             fourmi = classe(uuid4(), nid)
             # Chaque fourmi part un peu après la précédente pour rester visible
@@ -66,8 +77,13 @@ class MoteurSimulation:
         L'interface appelle cette méthode en boucle. Une boucle "while True"
         placée ici bloquerait la fenêtre.
         """
-        duree *= self.vitesse
+        self.avancer(duree * self.vitesse)
 
+    def avancer(self, duree):
+        """Avance de "duree" secondes simulées, sans tenir compte de la vitesse.
+
+        Le bouton "Un pas" s'en sert directement, même quand la vitesse vaut 0.
+        """
         # Une fourmi change de position une seule fois par pas. Un grand pas la
         # ralentirait donc. Le moteur le coupe en plusieurs petits pas.
         nombre_de_pas = math.ceil(duree / PAS_MAX)
@@ -111,6 +127,8 @@ class MoteurSimulation:
         # Sur une arête, la fourmi doit finir la traversée avant d'en sortir
         if isinstance(fourmi.position, Arete):
             temps_traversee = fourmi.position.longueur * SECONDES_PAR_LONGUEUR
+            if fourmi.position.zone_traversee() is not None:
+                temps_traversee *= RALENTISSEMENT  # on avance mal dans l'eau
             fourmi.progression = min(1.0, fourmi.progression + duree / temps_traversee)
             if fourmi.progression < 1.0:
                 return
@@ -133,3 +151,5 @@ class MoteurSimulation:
             lieu.taux_acide = taux  # l'acide revient comme avant le lancement
         for nourriture, quantite in self.stocks.items():
             nourriture.quantite = quantite
+        for nid in self.graph.nids:
+            nid.stock = 0

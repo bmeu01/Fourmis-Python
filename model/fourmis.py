@@ -1,7 +1,7 @@
 """Ce que toutes les fourmis savent faire : marcher, manger, respirer et mourir.
 
-Les trois types de fourmis héritent de la classe Fourmis. Ils sont décrits dans
-exploratrice.py, pompier.py et guerriere.py.
+Les quatre types de fourmis héritent de la classe Fourmis. Ils sont décrits dans
+exploratrice.py, pompier.py, guerriere.py et voleuse.py.
 """
 
 import heapq
@@ -21,6 +21,21 @@ DOSE_PAR_NOEUD = 0.5  # reçue en entrant dans un noeud
 EXPOSITION_PAR_SECONDE = 0.25  # reçue tant que la fourmi reste dans l'acide
 RECUPERATION_PAR_SECONDE = 0.02  # perdue chaque seconde loin de l'acide
 
+# Chemin le moins encombré : un tunnel plein compte pour 1 + POIDS_ENCOMBREMENT
+# fois sa longueur. Avec 3, un tunnel plein "vaut" quatre tunnels vides.
+POIDS_ENCOMBREMENT = 3
+
+
+def cout_longueur(arete, voisin):
+    """Chemin le plus court : le coût est la longueur du tunnel."""
+    return arete.longueur
+
+
+def cout_encombrement(arete, voisin):
+    """Chemin le moins encombré : longueur x (1 + 3 x occupation du tunnel et de la salle)."""
+    occupation = arete.taux_occupation + voisin.taux_occupation
+    return arete.longueur * (1 + POIDS_ENCOMBREMENT * occupation)
+
 
 class Fourmis:
     """Une fourmi est toujours sur un noeud ou sur une arête.
@@ -34,7 +49,8 @@ class Fourmis:
     type_fourmi = None
     resistance_acide = 0.7  # la fourmi n'entre pas là où le taux est plus fort
     sensibilite_acide = 1.0  # 0 : l'acide ne l'intoxique jamais
-    poid = 1
+    poid = 1  # place prise dans une salle ; la fourmi est dessinée plus grosse
+    entre_zone_fleurie = True  # False : la fourmi évite les zones fleuries
 
     def __init__(self, id_fourmis, nid):
         self.id_fourmis = id_fourmis
@@ -83,8 +99,6 @@ class Fourmis:
         dose *= self.sensibilite_acide
         self.intoxication = min(1.0, self.intoxication + dose)
         if self.intoxication >= 1.0:
-            # Le lieu retient que l'acide a tué une fourmi de cette équipe
-            self.position.equipes_touchees.add(self.nid)
             self.kill()
 
     def passerLeTemps(self, duree):
@@ -157,6 +171,18 @@ class Fourmis:
             and a.get_autre_noeud(self.position).estAccessible(self)
         ]
 
+    def patrouiller(self):
+        """Marche au hasard sans faire demi-tour, sauf dans un cul-de-sac."""
+        aretes = self.aretesPraticables()
+        sans_demi_tour = [
+            a for a in aretes if a.get_autre_noeud(self.position) is not self.noeud_origine
+        ]
+        choix = sans_demi_tour or aretes
+        if choix:
+            self.sEngager(random.choice(choix))
+        else:
+            self.attente = 1.0  # coincée : elle regarde de nouveau dans une seconde
+
     def sEngager(self, arete):
         self.energie -= arete.longueur  # marcher coûte de l'énergie
         self.noeud_origine = self.position
@@ -175,10 +201,14 @@ class Fourmis:
             self.progression = 0.0
         # Dans le dernier cas, la fourmi attend sur l'arête
 
-    def deplacementDijkstra(self, objectifs):
-        """Prend la première arête du chemin le plus court vers un des objectifs.
+    def deplacementDijkstra(self, objectifs, cout=cout_longueur):
+        """Prend la première arête du meilleur chemin vers un des objectifs.
 
         La méthode de Dijkstra visite les noeuds du plus proche au plus lointain.
+        "cout" donne le prix d'un tunnel : cout_longueur (le plus court) ou
+        cout_encombrement (le moins encombré). Les lieux interdits à cette fourmi
+        (trop pleins, trop acides, fleuris pour une guerrière) sont sautés.
+        Complexité : O((N + A) log N) avec N noeuds et A arêtes.
         Renvoie False si la fourmi est déjà arrivée ou si aucun chemin existe.
         """
         if self.position in objectifs:
@@ -200,7 +230,7 @@ class Fourmis:
                 voisin = arete.get_autre_noeud(noeud)
                 if arete.estAccessible(self) and voisin.estAccessible(self):
                     suite = (
-                        distance + arete.longueur,
+                        distance + cout(arete, voisin),
                         next(ordre),
                         voisin,
                         premiere or arete,

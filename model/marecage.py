@@ -5,13 +5,17 @@ Les règles du marécage :
 - un seul nombre maximum de fourmis, partagé par toutes les équipes ;
 - dedans, les fourmis sont perdues : elles marchent au hasard ;
 - dedans, aucune phéromone n'est posée ;
-- il peut y avoir de la nourriture dans le marécage.
+- il peut y avoir de la nourriture dans le marécage ;
+- dans l'eau, les fourmis avancent deux fois moins vite ;
+- l'acide ne peut pas y entrer : l'eau le dilue.
 """
 
 from uuid import uuid4
 
 # À partir de ce taux de remplissage, le marécage est "bientôt plein"
 SEUIL_BIENTOT_PLEIN = 0.75
+# Une traversée de tunnel dans le marécage prend RALENTISSEMENT fois plus de temps
+RALENTISSEMENT = 2
 
 
 class Marecage:

@@ -35,6 +35,10 @@ class Noeud(Racine):
         # La zone spéciale (par exemple un Marecage) qui contient ce noeud, ou None
         self.zone = None
 
+    def protege_de_l_acide(self):
+        """Pas d'acide dans le marécage : l'eau le dilue."""
+        return self.zone is not None
+
     def estAccessible(self, fourmi):
         """En plus des règles de Racine, la zone du noeud doit avoir de la place."""
         if not super().estAccessible(fourmi):
