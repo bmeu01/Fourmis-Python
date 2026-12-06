@@ -1,13 +1,25 @@
 # Une fourmilière simulée en Python
 
 Ce projet dessine une fourmilière et fait marcher des fourmis dedans.
-Il suffit de Python 3 avec `tkinter`. Il n'y a rien d'autre à installer.
+L'affichage utilise `pygame-ce`, plus fluide et plus joli que `tkinter`.
 
-## Lancer
+## Installer puis lancer
 
 ```bash
+python -m pip install -r requirements.txt
 python main.py
 ```
+
+L'ancienne fenêtre `tkinter` existe toujours, sans rien à installer :
+
+```bash
+python main.py --tk
+```
+
+`python main.py` ouvre toujours la fenêtre pygame. Si le Python utilisé n'a pas
+`pygame-ce` (par exemple celui de MSYS2 qu'utilisent certains éditeurs), le
+programme se relance tout seul avec un autre Python de l'ordinateur qui l'a. S'il
+n'en trouve aucun, il affiche la commande d'installation.
 
 Sous Linux, utilisez au besoin:
 ```
@@ -26,10 +38,23 @@ La même commande ouvre n'importe quel autre fichier JSON.
 
 1. Choisissez **Salle**, **Nid** ou **Nourriture** puis cliquez dans le vide.
 2. Choisissez **Arête** puis cliquez sur le départ et sur l'arrivée.
-3. Réglez le nombre de fourmis de chaque type par nid, de 0 à 100.
-4. Cliquez sur **Lancer Simulation**.
-5. Réglez la **Vitesse** de 0 à 20. La position 0 met en pause.
+3. Réglez le nombre de fourmis de chaque type par nid, de 0 à 100
+   (Maj + clic : de 10 en 10, ou la molette sur le compteur).
+4. Cliquez sur **Lancer la simulation**.
+5. Réglez la **Vitesse** de 0 à 20. **Pause** arrête le temps.
 6. **Un pas** met en pause puis avance la simulation de 0,5 seconde à chaque clic.
+
+| Commande | Effet |
+|---|---|
+| clic droit (ou molette enfoncée) + glisser, flèches | déplacer la carte |
+| molette sur la carte | zoomer autour de la souris |
+| F | voir tout le terrain |
+| Espace | pause / reprendre |
+| N | un pas |
+| Entrée | lancer / arrêter |
+| A | poser de l'acide |
+| + / - | vitesse |
+| Échap | annuler la galerie en cours ou le mode acide |
 
 La case **Double sens** est cochée au départ. Décochez la pour créer une arête à
 sens unique. Une flèche montre alors le sens.
@@ -59,21 +84,23 @@ rapporte et mange seulement dans son propre nid.
 
 ## Les types de fourmis
 
-| Type | Repère | Ce qu'elle fait |
-|---|---|---|
-| Type | Poids | Repère | Ce qu'elle fait |
+| Type | Poids | Son allure | Ce qu'elle fait |
 |---|---|---|---|
-| Exploratrice | 1 | la plus petite | cherche la nourriture et la rapporte à la réserve du nid |
-| Voleuse | 1,5 | point orange | vole la réserve des nids ennemis par le chemin le moins encombré |
-| Guerrière | 2 | point vert | pose de l'acide près des nids ennemis |
-| Pompier | 3 | la plus grande, point bleu | éteint l'acide à moins de 4 noeuds de son nid ; accourt au nid si le nid est touché |
+| Exploratrice | 1 | fine, abdomen rayé, longues antennes à bouts dorés | cherche la nourriture et la rapporte à la réserve du nid |
+| Voleuse | 1,5 | tenue sombre, masque de bandit, sac de butin sur le dos | vole la réserve des nids ennemis par le chemin le moins encombré |
+| Guerrière | 2 | grosse tête, mandibules en faucille, épines, glande à acide verte | pose de l'acide près des nids ennemis |
+| Pompier | 3 | casque jaune, réservoir d'eau bleu et tuyau | éteint l'acide à moins de 4 noeuds de son nid ; accourt au nid si le nid est touché |
+
+Le corps prend la couleur de l'équipe. Une fourmi chargée tient une graine verte
+(la voleuse la met dans son sac, qui gonfle). Une fourmi intoxiquée verdit et fait
+des bulles ; une morte devient grise, pattes repliées.
 
 Chaque fourmi est dessinée un peu plus grosse quand son poids augmente : 15 % de
 plus par unité de poids. Le poids compte aussi dans la place prise dans une salle.
 
 Tant qu'elles n'ont pas d'attaque ou d'acide à traiter, les guerrières et les
-pompiers patrouillent au hasard sans faire demi-tour. La guerrière perd son point
-vert après l'attaque.
+pompiers patrouillent au hasard sans faire demi-tour. La glande de la guerrière
+s'éteint après l'attaque.
 
 **Alerte au nid** : dès qu'il y a de l'acide sur un nid, tous les pompiers de cette
 équipe laissent le reste et y vont par le plus court chemin.
@@ -84,7 +111,7 @@ Plus loin, il laisse faire et patrouille.
 
 **Abandon** : le pompier ne meurt jamais de l'acide, seulement de faim. Mais si les
 pompiers sont les seuls survivants de leur équipe, ils abandonnent : ils perdent
-leur point bleu, n'éteignent plus, ne mangent plus et l'acide les intoxique. Ils
+leur casque et leur réservoir, n'éteignent plus, ne mangent plus et l'acide les intoxique. Ils
 errent jusqu'à en mourir.
 
 Une guerrière attaque toutes les 5 à 20 secondes, si elle a assez d'énergie pour
@@ -156,9 +183,12 @@ model/guerriere.py                la fourmi qui pose de l'acide
 model/voleuse.py                  la fourmi qui vole les réserves ennemies
 model/marecage.py                 la zone partagée au milieu du terrain
 simulation/moteur_simulation.py   fait avancer les fourmis
-ui/graphe_view.py                 les boutons et la modification du graphe
-ui/dessin_graphe.py               le dessin du graphe et des phéromones
-ui/sprite_fourmi.py               le dessin d'une fourmi
+ui_pygame/application.py          la fenêtre pygame : panneau, carte, souris, clavier
+ui_pygame/sprites.py              le dessin des quatre styles de fourmis
+ui_pygame/decor.py                galeries, salles, nids, fleurs, pontons
+ui_pygame/effets.py               eau, phéromones, acide, nourriture, réserves
+ui_pygame/widgets.py              boutons, compteurs et curseur
+ui/                               l'ancienne fenêtre tkinter (python main.py --tk)
 ```
 
 ## Tester
