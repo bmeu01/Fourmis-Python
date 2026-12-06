@@ -1,6 +1,7 @@
 {
   "nom": "Les trois royaumes",
   "description": "Trois fourmilières, un grand marais au sud, deux petits marécages et un quadrillage autour du grand grenier, pour étudier les phéromones.",
+  "preset": {"exploratrices": 25, "pompiers": 4, "guerrieres": 8, "voleuses": 4},
   "noeuds": [
     {
       "id": "00000000-0000-0000-0000-000000001000",

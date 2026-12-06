@@ -159,6 +159,36 @@ main montre aussi le bilan.
 
 Une équipe lancée sans exploratrice ne peut pas perdre.
 
+## Les presets
+
+Chaque carte propose des effectifs par nid, déjà remplis dans les compteurs. Ils
+viennent de tests : environ 900 parties jouées sans affichage, en essayant toutes
+les combinaisons d'une grille (exploratrices, pompiers, guerrières, voleuses),
+puis les 8 meilleures de chaque carte rejouées 8 fois.
+
+Une partie est jugée intéressante si elle se termine (une équipe éliminée), dure
+une dizaine de minutes simulées, a des morts par l'acide, des attaques régulières,
+des vols, récolte la nourriture et si les fourmis apprennent leurs chemins
+(efficacité). Trop de fourmis enlève un peu de points : l'affichage ralentit.
+
+| Carte | Exploratrices | Pompiers | Guerrières | Voleuses | Durée moyenne |
+|---|---|---|---|---|---|
+| Les trois royaumes | 25 | 4 | 8 | 4 | 19 min simulées, toujours finie |
+| Le grand terrain | 25 | 2 | 8 | 4 | 9 min simulées, toujours finie |
+| Petit exemple | 8 | 1 | 0 | 0 | ne finit pas : une seule équipe, nid tout proche |
+
+Ce que les tests montrent :
+- beaucoup de guerrières (6 à 8 par nid) : comme les pompiers éteignent tout,
+  il faut beaucoup d'attaques pour que l'acide tue ;
+- 2 pompiers suffisent sur deux équipes, 4 sur trois équipes (plus d'acide) ;
+  avec 1 seul pompier, l'acide gagne trop vite ;
+- 18 à 25 exploratrices : moins, la récolte est lente ; plus, la nourriture
+  s'épuise vite et la partie finit trop tôt ;
+- 2 à 4 voleuses rendent les réserves vivantes sans tout piller.
+
+Soit environ 6 exploratrices pour 2 guerrières, 1 voleuse et ½ à 1 pompier.
+Avec vitesse x5, une partie des trois royaumes dure environ 4 minutes.
+
 ## Mettre une équipe en avant
 
 Cliquez sur une équipe dans la partie **ÉQUIPES** du panneau (ou tapez son

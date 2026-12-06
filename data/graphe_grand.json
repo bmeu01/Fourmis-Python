@@ -1,6 +1,7 @@
 {
   "nom": "Le grand terrain",
   "description": "Deux fourmilières face à face, un marécage au centre et des zones fleuries. La carte d'origine du projet.",
+  "preset": {"exploratrices": 25, "pompiers": 2, "guerrieres": 8, "voleuses": 4},
   "noeuds": [
     {
       "id": "00000000-0000-0000-0000-000000001001",
