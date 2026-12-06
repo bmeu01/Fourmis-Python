@@ -26,20 +26,39 @@ Sous Linux, utilisez au besoin:
 /usr/bin/python3 main.py
 ```
 
-Le graphe par défaut contient 54 noeuds. Pour ouvrir le petit exemple :
+`python main.py` ouvre d'abord l'**écran d'accueil** : chaque fichier JSON du dossier
+`data` y est une carte, avec sa miniature, sa description et ses effectifs conseillés.
+Cliquez sur une carte (ou tapez son numéro) pour la charger. Le bouton **Cartes** du
+panneau ramène à l'accueil.
+
+| Carte | Fichier | Ce qu'elle a |
+|---|---|---|
+| Les trois royaumes | `graphe_trois_royaumes.json` | 161 salles, 3 équipes, un grand marais de 17 îles au sud et deux petits marécages, un quadrillage 7 × 7 autour du grand grenier |
+| Le grand terrain | `graphe_grand.json` | 57 salles, 2 équipes, 1 marécage |
+| Petit exemple | `graphe_exemple.json` | 4 salles, 1 équipe |
+
+Pour sauter l'accueil et ouvrir directement un fichier :
 
 ```bash
 python main.py data/graphe_exemple.json
 ```
 
-La même commande ouvre n'importe quel autre fichier JSON.
+Un fichier de carte peut avoir, en plus des noeuds, arêtes et zones :
+
+```json
+"nom": "Les trois royaumes",
+"description": "Une phrase affichée sous la miniature.",
+"preset": {"exploratrices": 25, "pompiers": 2, "guerrieres": 4, "voleuses": 2}
+```
 
 ## Utiliser
 
 1. Choisissez **Salle**, **Nid** ou **Nourriture** puis cliquez dans le vide.
 2. Choisissez **Arête** puis cliquez sur le départ et sur l'arrivée.
-3. Réglez le nombre de fourmis de chaque type par nid, de 0 à 100
-   (Maj + clic : de 10 en 10, ou la molette sur le compteur).
+3. Réglez le nombre de fourmis de chaque type par nid, de 0 à 200. Le preset de la
+   carte est déjà rempli. Restez appuyé sur **-** ou **+** pour faire défiler (de
+   plus en plus vite), Maj + clic va de 10 en 10, la molette marche aussi. Cliquez
+   sur le nombre pour l'écrire au clavier, puis Entrée.
 4. Cliquez sur **Lancer la simulation**.
 5. Réglez la **Vitesse** de 0 à 20. **Pause** arrête le temps.
 6. **Un pas** met en pause puis avance la simulation de 0,5 seconde à chaque clic.
@@ -52,6 +71,11 @@ La même commande ouvre n'importe quel autre fichier JSON.
 | Espace | pause / reprendre |
 | N | un pas |
 | Entrée | lancer / arrêter |
+| B | revoir le bilan de la dernière partie |
+| S | ouvrir / fermer les statistiques des chemins |
+| V | cacher les chemins dessinés sur la carte |
+| 1 à 5 | mettre une équipe en avant (ou l'enlever) |
+| 0 | toutes les équipes nettes |
 | A | poser de l'acide |
 | + / - | vitesse |
 | Échap | annuler la galerie en cours ou le mode acide |
@@ -89,7 +113,7 @@ rapporte et mange seulement dans son propre nid.
 | Exploratrice | 1 | fine, abdomen rayé, longues antennes à bouts dorés | cherche la nourriture et la rapporte à la réserve du nid |
 | Voleuse | 1,5 | tenue sombre, masque de bandit, sac de butin sur le dos | vole la réserve des nids ennemis par le chemin le moins encombré |
 | Guerrière | 2 | grosse tête, mandibules en faucille, épines, glande à acide verte | pose de l'acide près des nids ennemis |
-| Pompier | 3 | casque jaune, réservoir d'eau bleu et tuyau | éteint l'acide à moins de 4 noeuds de son nid ; accourt au nid si le nid est touché |
+| Pompier | 3 | casque jaune, réservoir d'eau bleu et tuyau | éteint l'acide partout dans le graphe ; accourt au nid si le nid est touché |
 
 Le corps prend la couleur de l'équipe. Une fourmi chargée tient une graine verte
 (la voleuse la met dans son sac, qui gonfle). Une fourmi intoxiquée verdit et fait
@@ -105,20 +129,70 @@ s'éteint après l'attaque.
 **Alerte au nid** : dès qu'il y a de l'acide sur un nid, tous les pompiers de cette
 équipe laissent le reste et y vont par le plus court chemin.
 
-**Zone de défense** : un pompier éteint seulement l'acide à moins de 4 noeuds
-(3 arêtes au plus) de son nid. Il éteint tout, même l'acide posé par une équipière.
-Plus loin, il laisse faire et patrouille.
-
-**Abandon** : le pompier ne meurt jamais de l'acide, seulement de faim. Mais si les
-pompiers sont les seuls survivants de leur équipe, ils abandonnent : ils perdent
-leur casque et leur réservoir, n'éteignent plus, ne mangent plus et l'acide les intoxique. Ils
-errent jusqu'à en mourir.
+**Tout éteindre** : un pompier va vers l'acide le plus proche, où qu'il soit, et
+l'éteint, même l'acide posé par une équipière. Sans acide, il patrouille.
+Il ne meurt jamais de l'acide, seulement de faim.
 
 Une guerrière attaque toutes les 5 à 20 secondes, si elle a assez d'énergie pour
 traverser le terrain.
 
 Sous chaque nid, **réserve** compte la nourriture rapportée. Les voleuses ennemies
 y prennent une unité à la fois.
+
+## La fin de la partie
+
+1. Une équipe **perd** quand sa dernière exploratrice meurt : plus personne ne
+   nourrit le nid. Son nom est barré dans le panneau.
+2. Ses autres fourmis **abandonnent** et pâlissent. Elles errent au hasard, ne
+   mangent plus et s'épuisent : elles meurent en moins de 30 secondes. Les
+   guerrières n'attaquent plus, les voleuses ne volent plus, les pompiers
+   n'éteignent plus et perdent leur casque, leur réservoir et leur protection.
+3. La simulation **s'arrête** quand la dernière fourmi de cette équipe est morte.
+4. Une fenêtre de **bilan** s'ouvre : durée, nourriture prise, lieux encore acides
+   puis, pour chaque équipe classée, ses fourmis en vie sur nées, ses mortes
+   (acide ou faim), sa nourriture (récoltée, volée, perdue, réserve), ses attaques
+   et les salles éteintes par ses pompiers.
+
+**Voir la carte** ferme le bilan sans rien effacer (B le rouvre). **Nouvelle
+partie** remet le terrain comme avant le lancement. Arrêter la simulation à la
+main montre aussi le bilan.
+
+Une équipe lancée sans exploratrice ne peut pas perdre.
+
+## Mettre une équipe en avant
+
+Cliquez sur une équipe dans la partie **ÉQUIPES** du panneau (ou tapez son
+numéro). Sa case se coche et les fourmis et phéromones des autres équipes
+deviennent presque transparentes. Cochez une deuxième équipe : elle devient nette
+aussi, la première le reste. Décochez toutes les équipes : tout redevient net.
+
+## Les statistiques des chemins
+
+Le bouton **Statistiques** (ou S) ouvre un tableau par équipe. Chaque ligne est
+une source de nourriture et compare cinq chemins du nid jusqu'à elle :
+
+| Colonne | Ce qu'elle mesure |
+|---|---|
+| Allers | le nombre d'exploratrices arrivées à la source |
+| Fourmis | distance marchée moyenne (détours compris) · chemin moyen sans boucle · meilleur chemin |
+| Efficacité | plus court chemin ÷ distance marchée, sur les 20 derniers allers |
+| Piste | le chemin obtenu en suivant la phéromone « nourriture » la plus forte depuis le nid |
+| Plus court | Dijkstra sur la longueur |
+| Kruskal | le chemin dans l'arbre couvrant de poids minimal |
+| Moins encombré | Dijkstra avec l'encombrement, et l'occupation moyenne des lieux traversés |
+
+Chaque chemin est donné en « longueur · nombre de salles ». Le résumé compare
+aussi le réseau de phéromones de l'équipe à l'arbre de Kruskal (nombre de
+galeries et longueur totale).
+
+En bas, le graphique montre la distance marchée à chaque aller, avec une moyenne
+glissante : on voit les fourmis apprendre et se rapprocher du plus court chemin.
+**Voir sur la carte** dessine les cinq chemins sur le terrain, avec leur légende.
+
+Le quadrillage des « trois royaumes » est fait pour ça : beaucoup de chemins
+de même longueur mènent au grand grenier, et les phéromones en choisissent un.
+Kruskal y est souvent bien plus long que le plus court chemin : l'arbre minimal
+relie toutes les salles au moindre coût, pas le nid à la nourriture.
 
 ## Les trois chemins
 
@@ -141,10 +215,11 @@ y passent normalement. C'est l'équivalent du chemin PMR du sujet.
 Les fleurs ne doivent jamais couper un nid du reste du terrain : chaque nid garde
 un accès sans fleurs, sinon ses guerrières ne pourraient plus attaquer.
 
-## Le marécage
+## Les marécages
 
-Au milieu du terrain, il relie les deux camps. Toutes les équipes partagent sa
-capacité. Dedans, les fourmis marchent au hasard, sans poser de phéromone, et
+Un marécage relie plusieurs camps. Toutes les équipes partagent sa capacité,
+affichée au-dessus de lui (le grand marais du Sud des trois royaumes accepte 20
+fourmis, les petits marécages 8). Dedans, les fourmis marchent au hasard, sans poser de phéromone, et
 traversent les tunnels deux fois moins vite. L'acide n'y entre jamais.
 
 ## La nourriture et la faim
@@ -173,7 +248,8 @@ La guerrière résiste mieux et le pompier ne risque rien.
 ```
 main.py                           ouvre la fenêtre
 test_chargement.py                teste la lecture du JSON
-data/graphe_grand.json            le graphe ouvert par défaut
+data/graphe_trois_royaumes.json   la grande carte à trois équipes
+data/graphe_grand.json            la carte à deux équipes
 data/graphe_exemple.json          un petit graphe utilisé par le test
 model/                            les noeuds, les arêtes et le graphe
 model/fourmis.py                  ce que toutes les fourmis savent faire
@@ -182,12 +258,19 @@ model/pompier.py                  la fourmi qui éteint l'acide
 model/guerriere.py                la fourmi qui pose de l'acide
 model/voleuse.py                  la fourmi qui vole les réserves ennemies
 model/marecage.py                 la zone partagée au milieu du terrain
-simulation/moteur_simulation.py   fait avancer les fourmis
-ui_pygame/application.py          la fenêtre pygame : panneau, carte, souris, clavier
+model/statistiques.py             les chiffres d'une équipe et les allers des exploratrices
+simulation/moteur_simulation.py   fait avancer les fourmis et repère la fin de partie
+simulation/bilan.py               le bilan de fin, classé par équipe
+simulation/analyse_chemins.py     Dijkstra, Kruskal, piste de phéromones : les comparaisons
+ui_pygame/lanceur.py              ouvre la fenêtre et enchaîne l'accueil et les cartes
+ui_pygame/accueil.py              l'écran de choix de la carte
+ui_pygame/application.py          la fenêtre d'une carte : panneau, carte, souris, clavier
+ui_pygame/ecran_stats.py          l'écran de statistiques et le dessin des chemins
 ui_pygame/sprites.py              le dessin des quatre styles de fourmis
 ui_pygame/decor.py                galeries, salles, nids, fleurs, pontons
 ui_pygame/effets.py               eau, phéromones, acide, nourriture, réserves
 ui_pygame/widgets.py              boutons, compteurs et curseur
+ui_pygame/fenetre_bilan.py        la fenêtre de bilan de fin
 ui/                               l'ancienne fenêtre tkinter (python main.py --tk)
 ```
 

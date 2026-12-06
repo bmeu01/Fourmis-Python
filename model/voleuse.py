@@ -22,8 +22,10 @@ class Voleuse(Fourmis):
         if noeud is self.nid and self.a_nourriture:
             self.a_nourriture = False
             noeud.stock += 1  # le butin rejoint la réserve de son équipe
+            self.nid.stats.nourriture_volee += 1
         elif self.peut_voler(noeud):
             noeud.stock -= 1
+            noeud.stats.nourriture_perdue += 1
             self.a_nourriture = True
 
     def peut_voler(self, noeud):

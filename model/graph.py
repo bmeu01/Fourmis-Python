@@ -87,23 +87,18 @@ class Graph:
             arete.taux_acide = 0.0
             arete.oublier_acide()
 
-    def noeuds_a_eteindre(self, nid, rayon):
-        """Renvoie les noeuds à éteindre à moins de "rayon" arêtes du nid.
+    def noeuds_a_eteindre(self):
+        """Renvoie les noeuds à éteindre, dans tout le graphe.
 
         Un noeud est à éteindre s'il est acide ou s'il touche une arête acide.
-        L'équipe qui a lancé l'acide ne compte pas : près de chez eux, les
-        pompiers éteignent tout, même l'acide d'une équipière.
+        L'équipe qui a lancé l'acide ne compte pas : les pompiers éteignent
+        tout, même l'acide d'une équipière.
         """
-        distances = self.distances_en_aretes(nid)
-        noeuds = set()
-        for lieu in self.noeuds + self.aretes:
-            if lieu.taux_acide <= 0:
-                continue
-            if lieu in self.aretes:
-                noeuds.update((lieu.depart, lieu.arrive))
-            else:
-                noeuds.add(lieu)
-        return {n for n in noeuds if distances.get(n, rayon) < rayon}
+        noeuds = {n for n in self.noeuds if n.taux_acide > 0}
+        for arete in self.aretes:
+            if arete.taux_acide > 0:
+                noeuds.update((arete.depart, arete.arrive))
+        return noeuds
 
     def distances_en_aretes(self, depart):
         """Renvoie {noeud: nombre d'arêtes depuis "depart"} (parcours en largeur)."""

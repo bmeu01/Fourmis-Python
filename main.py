@@ -1,7 +1,7 @@
 """Point d'entrée de la simulation de fourmilière.
 
-Lancer avec le grand graphe :  python main.py
-Lancer avec un autre graphe :  python main.py chemin/vers/graphe.json
+Choisir la carte à l'écran :   python main.py
+Ouvrir directement un graphe : python main.py chemin/vers/graphe.json
 Ancienne fenêtre tkinter :     python main.py --tk
 """
 
@@ -17,10 +17,10 @@ from model.enums import GameState
 GRAPHE_PAR_DEFAUT = Path(__file__).parent / "data" / "graphe_grand.json"
 
 
-def lancer_pygame(graph, positions):
-    from ui_pygame.application import Application
+def lancer_pygame(chemin=None):
+    from ui_pygame.lanceur import lancer
 
-    Application(graph, positions).executer()
+    lancer(chemin)
 
 
 def lancer_tkinter(graph, positions):
@@ -76,10 +76,10 @@ def main():
     # ["main.py", "fichier.json", "--tk"]
     options = [a for a in sys.argv[1:] if a.startswith("--")]
     fichiers = [a for a in sys.argv[1:] if not a.startswith("--")]
-    chemin = fichiers[0] if fichiers else GRAPHE_PAR_DEFAUT
+    chemin = fichiers[0] if fichiers else None
 
     if "--tk" in options:
-        lancer_tkinter(*charger_json(chemin))
+        lancer_tkinter(*charger_json(chemin or GRAPHE_PAR_DEFAUT))
         return
     try:
         import pygame  # noqa: F401
@@ -89,7 +89,7 @@ def main():
         print(f'Installez-le avec :  "{sys.executable}" -m pip install pygame-ce')
         print("(ou lancez l'ancienne fenêtre avec : python main.py --tk)")
         sys.exit(1)
-    lancer_pygame(*charger_json(chemin))
+    lancer_pygame(chemin)
 
 
 # Ce test est vrai seulement si ce fichier est lancé directement

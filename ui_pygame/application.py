@@ -15,12 +15,17 @@ from model.enums import GameState, TypeFourmi
 from model.nid import Nid
 from model.noeud import Noeud
 from model.nourriture import Nourriture
+from simulation.bilan import Bilan
 from simulation.moteur_simulation import MoteurSimulation
 from ui_pygame import couleurs as C
 from ui_pygame import widgets as W
 from ui_pygame.decor import Terrain, bornes, couleur_equipe
 from ui_pygame.dessin import texte_ombre
+from simulation.analyse_chemins import Analyse, Chemin
+from ui_pygame.ecran_stats import (COULEUR_COURT, COULEUR_ENCOMBRE, COULEUR_FOURMIS, COULEUR_KRUSKAL,
+                                   COULEUR_PISTE, EcranStatistiques, dessiner_chemins, dessiner_legende, nom_source)
 from ui_pygame.effets import Effets
+from ui_pygame.fenetre_bilan import FenetreBilan
 from ui_pygame.sprites import NIVEAUX_INTOXICATION, Etat, MemoireSprites, echelle_de
 
 IMAGES_PAR_SECONDE = 60
@@ -41,13 +46,17 @@ RAYON_CLIC = 24
 PIXELS_PAR_LONGUEUR = 25  # convertit une distance sur la carte en longueur d'arête
 QUANTITE_NOURRITURE = 100
 
-# Les fourmis réglables : (type, nom, nombre proposé, poids pour l'icône)
+# Les fourmis réglables : (type, nom, clé du preset dans le JSON, poids pour l'icône)
 TYPES = (
-    (TypeFourmi.EXPLORATRICE, "Exploratrices", 10, 1),
-    (TypeFourmi.POMPIER, "Pompiers", 2, 3),
-    (TypeFourmi.GUERRIERE, "Guerrières", 1, 2),
-    (TypeFourmi.VOLEUSE, "Voleuses", 1, 1.5),
+    (TypeFourmi.EXPLORATRICE, "Exploratrices", "exploratrices", 1),
+    (TypeFourmi.POMPIER, "Pompiers", "pompiers", 3),
+    (TypeFourmi.GUERRIERE, "Guerrières", "guerrieres", 2),
+    (TypeFourmi.VOLEUSE, "Voleuses", "voleuses", 1.5),
 )
+FOURMIS_MAX = 200  # par type et par nid
+ALPHA_ESTOMPE = 40  # opacité (sur 255) des équipes qui ne sont pas mises en avant
+ACTUALISATION_ANALYSE = 0.5  # secondes entre deux calculs des statistiques
+HAUTEUR_EQUIPE = 56
 MODES = (("Salle", "salle"), ("Nid", "nid"), ("Nourriture", "nourriture"), ("Arête", "arete"))
 AIDES = {
     "salle": "Cliquez dans le vide pour ajouter une salle",
@@ -58,9 +67,12 @@ AIDES = {
 RACCOURCIS = (
     "Clic droit + glisser : déplacer la carte",
     "Molette : zoom    F : tout voir",
-    "Espace : pause    N : un pas",
-    "Entrée : lancer / arrêter    A : acide",
+    "Espace : pause    N : un pas    A : acide",
+    "Entrée : lancer / arrêter    B : bilan",
+    "S : statistiques    V : cacher les chemins",
+    "1 à 5 : mettre en avant    0 : tout montrer",
 )
+GRIS_ABANDON = (128, 122, 116)  # les fourmis d'une équipe perdue pâlissent
 
 
 class Camera:
@@ -96,6 +108,18 @@ def police(taille, gras=False):
     return pygame.font.SysFont("segoeui", taille, bold=gras)
 
 
+def creer_polices():
+    return {
+        "grand": police(54, True),
+        "titre": police(26, True),
+        "section": police(13, True),
+        "bouton": police(15),
+        "gras": police(16, True),
+        "aide": police(12),
+        "message": police(15, True),
+    }
+
+
 def creer_terre():
     """Un motif de terre de 256 pixels, répété sur tout le fond."""
     taille = 256
@@ -116,13 +140,14 @@ def creer_terre():
 
 
 class Application:
-    def __init__(self, graph, positions):
-        pygame.init()
-        pygame.display.set_caption("Fourmilière")
-        largeur_bureau, hauteur_bureau = pygame.display.get_desktop_sizes()[0]
-        taille = (min(1600, largeur_bureau - 60), min(960, hauteur_bureau - 90))
-        self.ecran = pygame.display.set_mode(taille, pygame.RESIZABLE)
+    """La fenêtre d'une carte. executer() renvoie "cartes" pour revenir à l'accueil."""
+
+    def __init__(self, ecran, graph, positions, infos=None, polices=None, terre=None):
+        self.ecran = ecran
         self.horloge = pygame.time.Clock()
+        self.infos = infos or {}
+        pygame.display.set_caption(f"Fourmilière : {self.infos.get('nom', 'carte')}")
+        self.suite = "quitter"  # ce que fait le lanceur après la fermeture
 
         self.graph = graph
         self.positions = positions
@@ -140,16 +165,18 @@ class Application:
         self.deplacement = None  # dernier point de la souris pendant un glisser
         self.temps = 0.0  # secondes affichées, pour les reflets, nuages et pattes
         self.compteur_images = 0
+        self.fenetre_bilan = None  # la fenêtre de fin, quand elle est ouverte
+        self.dernier_bilan = None  # pour la rouvrir avec la touche B
+        self.en_avant = set()  # les nids des équipes mises en avant (vide : toutes)
+        self.rects_equipes = []  # [(rectangle cliquable, nid)] du panneau
+        self.estompees = {}  # {image de fourmi: la même, transparente}
+        self.analyse = None  # les statistiques des chemins, pendant la simulation
+        self.temps_analyse = 0.0
+        self.ecran_stats = None  # l'écran de statistiques, quand il est ouvert
+        self.chemins_affiches = None  # (nid, nourriture) dont les chemins sont dessinés
 
-        self.polices = {
-            "titre": police(26, True),
-            "section": police(13, True),
-            "bouton": police(15),
-            "gras": police(16, True),
-            "aide": police(12),
-            "message": police(15, True),
-        }
-        self.terre = creer_terre()
+        self.polices = polices or creer_polices()
+        self.terre = terre or creer_terre()
         self.sprites = MemoireSprites()
         self.terrain = Terrain(graph, positions)
         self.effets = Effets(graph, positions)
@@ -174,8 +201,13 @@ class Application:
         en_construction = lambda: self.etat != GameState.SIMULATION
         en_simulation = lambda: self.etat == GameState.SIMULATION
 
+        def texte_lancer():
+            if self._terminee():
+                return "Nouvelle partie"
+            return "Arrêter" if en_simulation() else "Lancer la simulation"
+
         self.btn_lancer = W.Bouton(
-            lambda: "Arrêter" if en_simulation() else "Lancer la simulation",
+            texte_lancer,
             self._basculer_simulation,
             icone=lambda e, r, c: (W.picto_arret if en_simulation() else W.picto_lecture)(e, r, c),
         )
@@ -187,13 +219,18 @@ class Application:
             icone=lambda e, r, c: (W.picto_lecture if self.vitesse == 0 else W.picto_pause)(e, r, c),
         )
         self.btn_pas = W.Bouton("Un pas", self._un_pas, icone=W.picto_pas)
-        self.btn_pas.actif = en_simulation
-        self.btn_acide = W.Bouton("Poser de l'acide", self._basculer_acide, enfonce=lambda: self.mode_acide, icone=W.picto_goutte)
+        self.btn_pas.actif = lambda: en_simulation() and not self._terminee()
+        self.btn_acide = W.Bouton("Acide", self._basculer_acide, enfonce=lambda: self.mode_acide, icone=W.picto_goutte)
+        self.btn_stats = W.Bouton("Statistiques", self._basculer_stats, enfonce=lambda: self.ecran_stats is not None,
+                                  icone=W.picto_graphique)
+        self.btn_stats.actif = en_simulation
+        self.btn_cartes = W.Bouton("Cartes", self._changer_de_carte, icone=W.picto_cartes)
 
+        preset = self.infos.get("preset", {})
         self.compteurs = {}
-        for type_fourmi, nom, valeur, poid in TYPES:
+        for type_fourmi, nom, cle, poid in TYPES:
             icone = self._icone(type_fourmi, C.COULEURS_EQUIPES[0], echelle_de(poid, 0.92))
-            compteur = W.Compteur(nom, icone, valeur)
+            compteur = W.Compteur(nom, icone, preset.get(cle, 1), maximum=FOURMIS_MAX)
             compteur.actif = en_construction
             self.compteurs[type_fourmi] = compteur
 
@@ -205,8 +242,8 @@ class Application:
         self.case_sens = W.Case("Double sens", self._basculer_sens, enfonce=lambda: self.double_sens)
         self.case_sens.actif = en_construction
 
-        self.widgets = [self.btn_lancer, self.curseur, self.btn_pause, self.btn_pas, self.btn_acide,
-                        *self.compteurs.values(), *self.btn_modes, self.case_sens]
+        self.widgets = [self.btn_lancer, self.curseur, self.btn_pause, self.btn_pas, self.btn_acide, self.btn_stats,
+                        *self.compteurs.values(), *self.btn_modes, self.case_sens, self.btn_cartes]
 
     def _placer(self, taille):
         largeur, hauteur = taille
@@ -218,7 +255,8 @@ class Application:
         moitie = (l - 8) // 2
         self.btn_pause.placer(x, 192, moitie, 34)
         self.btn_pas.placer(x + moitie + 8, 192, moitie, 34)
-        self.btn_acide.placer(x, 234, l, 34)
+        self.btn_acide.placer(x, 234, moitie, 34)
+        self.btn_stats.placer(x + moitie + 8, 234, moitie, 34)
         self.y_sections["SIMULATION"] = 62
         self.y_sections["FOURMIS PAR NID"] = 286
         for i, compteur in enumerate(self.compteurs.values()):
@@ -226,8 +264,11 @@ class Application:
         self.y_sections["CONSTRUIRE"] = 476
         for i, bouton in enumerate(self.btn_modes):
             bouton.placer(x + (i % 2) * (moitie + 8), 498 + (i // 2) * 40, moitie, 34)
-        self.case_sens.placer(x, 580, l, 26)
-        self.y_sections["ÉQUIPES"] = 620
+        self.case_sens.placer(x, 580, moitie, 26)
+        self.btn_cartes.placer(x + moitie + 8, 576, moitie, 34)
+        self.y_sections["ÉQUIPES"] = 624
+        if self.ecran_stats is not None:
+            self.ecran_stats.placer(self.camera.vue)
 
     # ---------- Les actions ----------
 
@@ -236,8 +277,14 @@ class Application:
         a_de_la_nourriture = any(isinstance(n, Nourriture) for n in self.graph.noeuds)
         return a_un_nid and a_de_la_nourriture
 
+    def _terminee(self):
+        return self.etat == GameState.SIMULATION and self.moteur.terminee
+
     def _actualiser_message(self):
-        if self.etat == GameState.SIMULATION:
+        if self._terminee():
+            nom = self.moteur.equipe_eliminee.nom_equipe
+            self.message = f"Partie terminée : {nom} est éliminée"
+        elif self.etat == GameState.SIMULATION:
             self.message = "Simulation en cours"
         elif self.mode_acide:
             self.message = "Cliquez sur une salle pour y poser de l'acide"
@@ -258,7 +305,7 @@ class Application:
             self.vitesse = self.vitesse_avant_pause or 1
 
     def _un_pas(self):
-        if self.etat != GameState.SIMULATION:
+        if not self.btn_pas.actif():
             return
         self.vitesse = 0
         self.moteur.avancer(PAS_MANUEL)
@@ -281,10 +328,87 @@ class Application:
         self._actualiser_message()
 
     def _basculer_simulation(self):
-        if self.etat == GameState.SIMULATION:
+        if self._terminee():
+            self._arreter()  # le bilan a déjà été montré
+        elif self.etat == GameState.SIMULATION:
+            # Arrêt à la main : le bilan est fait avant que le graphe soit remis à zéro
+            bilan = Bilan(self.moteur, arretee_a_la_main=True)
             self._arreter()
+            self._ouvrir_bilan(bilan)
         else:
             self._lancer()
+
+    def _changer_de_carte(self):
+        if self.etat == GameState.SIMULATION:
+            self.moteur.stop_sim()
+        self.suite = "cartes"
+        self.en_marche = False
+
+    # ---------- Les statistiques et la mise en avant ----------
+
+    def _basculer_stats(self):
+        if self.ecran_stats is not None:
+            self.ecran_stats = None
+        elif self.analyse is not None:
+            self.analyse.actualiser()
+            self.ecran_stats = EcranStatistiques(self)
+            if self.chemins_affiches is not None:
+                self.ecran_stats.nid, self.ecran_stats.nourriture = self.chemins_affiches
+            self.ecran_stats.placer(self.camera.vue)
+        else:
+            self.message = "Lancez la simulation pour voir les statistiques"
+
+    def _actualiser_analyse(self, duree):
+        if self.analyse is None or (self.ecran_stats is None and self.chemins_affiches is None):
+            return
+        self.temps_analyse += duree
+        if self.temps_analyse >= ACTUALISATION_ANALYSE:
+            self.temps_analyse = 0.0
+            self.analyse.actualiser()
+
+    def _basculer_en_avant(self, nid):
+        """Met une équipe en avant, ou l'enlève. Sans équipe en avant, toutes sont nettes."""
+        if nid in self.en_avant:
+            self.en_avant.discard(nid)
+        else:
+            self.en_avant.add(nid)
+
+    def _estompee(self, fourmi):
+        return bool(self.en_avant) and fourmi.nid not in self.en_avant
+
+    def _image_estompee(self, sprite):
+        image = self.estompees.get(sprite)
+        if image is None:
+            if len(self.estompees) > 4000:
+                self.estompees.clear()
+            image = sprite.copy()
+            image.set_alpha(ALPHA_ESTOMPE)
+            self.estompees[sprite] = image
+        return image
+
+    # ---------- Le bilan ----------
+
+    def _ouvrir_bilan(self, bilan):
+        self.dernier_bilan = bilan
+        # Après un arrêt à la main, la carte est déjà remise à zéro : un seul bouton
+        nouvelle_partie = None if bilan.arretee_a_la_main else self._nouvelle_partie
+        self.fenetre_bilan = FenetreBilan(
+            bilan,
+            self.polices,
+            lambda t, couleur, echelle: self._icone(t, couleur, echelle),
+            lambda nid: couleur_equipe(self.graph, nid),
+            self._fermer_bilan,
+            nouvelle_partie,
+        )
+        self.fenetre_bilan.placer(self.ecran.get_size())
+
+    def _fermer_bilan(self):
+        self.fenetre_bilan = None
+
+    def _nouvelle_partie(self):
+        self.fenetre_bilan = None
+        if self.etat == GameState.SIMULATION:
+            self._arreter()
 
     def _lancer(self):
         effectifs = [self.compteurs[t].valeur for t, *_ in TYPES]
@@ -293,9 +417,11 @@ class Application:
             return
         exploratrices, pompiers, guerrieres, voleuses = effectifs
         self.noeud_depart = None
+        self.dernier_bilan = None
         self.etat = GameState.SIMULATION
         self.moteur = MoteurSimulation(self.graph, self.etat, exploratrices, pompiers, guerrieres, voleuses)
         self.moteur.start_sim()
+        self.analyse = Analyse(self.graph, self.moteur.stocks)
         if self.vitesse == 0:
             self.vitesse = self.vitesse_avant_pause or 1
         self._actualiser_message()
@@ -303,6 +429,9 @@ class Application:
     def _arreter(self):
         self.moteur.stop_sim()
         self.etat = GameState.CONSTRUCTION
+        self.analyse = None
+        self.ecran_stats = None
+        self.chemins_affiches = None
         self.numeros.clear()
         self.angles.clear()
         self._actualiser_message()
@@ -378,17 +507,31 @@ class Application:
             self.en_marche = False
         elif ev.type in (pygame.VIDEORESIZE, pygame.WINDOWSIZECHANGED):
             self._placer(self.ecran.get_size())
+            if self.fenetre_bilan is not None:
+                self.fenetre_bilan.placer(self.ecran.get_size())
+        elif self.fenetre_bilan is not None:
+            self.fenetre_bilan.evenement(ev)  # la fenêtre de bilan garde la main
+        elif self.ecran_stats is not None and self._pour_les_stats(ev):
+            self.ecran_stats.evenement(ev)
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button in (1, 2, 3):
+            # Un clic ailleurs valide le nombre en cours d'écriture
+            for compteur in self.compteurs.values():
+                if not compteur.rect.collidepoint(ev.pos):
+                    compteur.valider()
             if ev.button == 1 and ev.pos[0] < LARGEUR_PANNEAU:
                 for widget in self.widgets:
                     if widget.clic(ev.pos):
                         break
+                else:
+                    self._clic_equipes(ev.pos)
             elif ev.button == 1:
                 self._clic_carte(ev.pos)
             else:
                 self.deplacement = ev.pos
         elif ev.type == pygame.MOUSEBUTTONUP:
             self.curseur.lacher()
+            for compteur in self.compteurs.values():
+                compteur.lacher()
             self.deplacement = None
         elif ev.type == pygame.MOUSEMOTION:
             self.curseur.bouger(ev.pos)
@@ -406,7 +549,23 @@ class Application:
             elif ev.y:
                 self.camera.zoomer(CRAN_ZOOM ** ev.y, pos)
         elif ev.type == pygame.KEYDOWN:
-            self._touche(ev.key)
+            # Pendant l'écriture d'un nombre, les touches vont au compteur
+            if not any(c.touche(ev) for c in self.compteurs.values()):
+                self._touche(ev.key)
+
+    def _pour_les_stats(self, ev):
+        """L'écran de statistiques reçoit les touches S et Échap et la souris sur la carte."""
+        if ev.type == pygame.KEYDOWN:
+            return ev.key in (pygame.K_ESCAPE, pygame.K_s)
+        if ev.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEWHEEL):
+            return pygame.mouse.get_pos()[0] >= LARGEUR_PANNEAU
+        return False
+
+    def _clic_equipes(self, pos):
+        for rect, nid in self.rects_equipes:
+            if rect.collidepoint(pos):
+                self._basculer_en_avant(nid)
+                return
 
     def _touche(self, touche):
         if touche == pygame.K_SPACE:
@@ -418,6 +577,18 @@ class Application:
                 self._basculer_simulation()
         elif touche == pygame.K_a:
             self._basculer_acide()
+        elif touche == pygame.K_b and self.dernier_bilan is not None:
+            self._ouvrir_bilan(self.dernier_bilan)
+        elif touche == pygame.K_s:
+            self._basculer_stats()
+        elif touche == pygame.K_v:
+            self.chemins_affiches = None
+        elif pygame.K_1 <= touche <= pygame.K_5:
+            numero = touche - pygame.K_1
+            if numero < len(self.graph.nids):
+                self._basculer_en_avant(self.graph.nids[numero])
+        elif touche == pygame.K_0:
+            self.en_avant.clear()
         elif touche in (pygame.K_f, pygame.K_HOME):
             self.camera.cadrer(bornes(self.positions))
         elif touche == pygame.K_ESCAPE:
@@ -442,19 +613,23 @@ class Application:
             duree = min(self.horloge.tick(IMAGES_PAR_SECONDE) / 1000, DUREE_IMAGE_MAX)
             for ev in pygame.event.get():
                 self._evenement(ev)
+            for compteur in self.compteurs.values():
+                compteur.mettre_a_jour()
+            self._actualiser_analyse(duree)
             if self.etat == GameState.SIMULATION:
                 self.moteur.vitesse = self.vitesse
                 self.moteur.tick(duree)
                 if self.vitesse > 0:
                     self.compteur_images += 1
                     self.temps += duree
-                if not self.graph.fourmis:
-                    self.message = "Simulation terminée : plus de fourmis vivantes"
+                if self.moteur.terminee and self.dernier_bilan is None:
+                    self._actualiser_message()
+                    self._ouvrir_bilan(Bilan(self.moteur))
             else:
                 self.temps += duree
             self._dessiner()
             pygame.display.flip()
-        pygame.quit()
+        return self.suite
 
     # ---------- Le dessin ----------
 
@@ -466,13 +641,42 @@ class Application:
         self.effets.dessiner_eau(ecran, self.camera, self.temps)
         image, coin = self._couche_decor()
         ecran.blit(image, self.camera.ecran(coin))
-        self.effets.dessiner_pheromones(ecran, self.camera)
+        self.effets.dessiner_pheromones(ecran, self.camera, self.en_avant)
         self.effets.dessiner_acide(ecran, self.camera, self.temps)
         self.effets.dessiner_salles(ecran, self.camera, self._polices_carte(), self.temps, self.noeud_depart)
+        self._dessiner_chemins(ecran)
         self._dessiner_fourmis(ecran)
+        if self.chemins_affiches is not None and self.ecran_stats is None:
+            nid, nourriture = self.chemins_affiches
+            titre = f"{nid.nom_equipe} → {nom_source(self.analyse, nourriture)}"
+            dessiner_legende(ecran, self.polices, vue, titre)
         self._dessiner_message(ecran)
+        if self.ecran_stats is not None:
+            self.ecran_stats.dessiner(ecran)
         ecran.set_clip(None)
         self._dessiner_panneau(ecran)
+        if self.fenetre_bilan is not None:
+            self.fenetre_bilan.dessiner(ecran)
+
+    def _dessiner_chemins(self, ecran):
+        """Les chemins d'une équipe vers une source, choisis dans les statistiques."""
+        if self.chemins_affiches is None or self.analyse is None:
+            return
+        nid, nourriture = self.chemins_affiches
+        comparaison = next((c for c in self.analyse.comparaisons.get(nid, []) if c.nourriture is nourriture), None)
+        if comparaison is None:
+            return
+        dernier = Chemin(comparaison.trajets[-1].noeuds, []) if comparaison.trajets else None
+        dessiner_chemins(ecran, self.camera, self.positions, [
+            (comparaison.plus_court, COULEUR_COURT),
+            (comparaison.kruskal, COULEUR_KRUSKAL),
+            (comparaison.moins_encombre, COULEUR_ENCOMBRE),
+            (comparaison.piste, COULEUR_PISTE),
+            (dernier, COULEUR_FOURMIS),
+        ])
+        # Le nom de la source, au-dessus d'elle
+        x, y = self.camera.ecran(self.positions[nourriture])
+        texte_ombre(ecran, self.polices["gras"], nom_source(self.analyse, nourriture), C.OR, (x, y - 44 * self.camera.zoom))
 
     def _dessiner_terre(self, ecran):
         vue, z = self.camera.vue, self.camera.zoom
@@ -490,6 +694,7 @@ class Application:
             image, coin = self.terrain.construire(z, police_nom)
             self.couche = (image, coin, z)
             self.sprites.vider()  # les fourmis changent de taille avec le zoom
+            self.estompees.clear()
             self.polices_carte = None
         return self.couche[0], self.couche[1]
 
@@ -522,21 +727,26 @@ class Application:
             image = 0
             if vivante and fourmi.attente <= 0:
                 image = int(self.compteur_images * VITESSE_PATTES + numero) % 4
+            couleur = couleur_equipe(self.graph, fourmi.nid) if fourmi.nid in self.graph.nids else C.COULEURS_EQUIPES[0]
+            if fourmi.abandon:
+                couleur = C.melanger(couleur, GRIS_ABANDON, 0.6)
             etat = Etat(
                 fourmi.type_fourmi,
-                couleur_equipe(self.graph, fourmi.nid) if fourmi.nid in self.graph.nids else C.COULEURS_EQUIPES[0],
+                couleur,
                 image,
                 min(NIVEAUX_INTOXICATION, round(fourmi.intoxication * NIVEAUX_INTOXICATION)) if vivante else 0,
                 morte=not vivante,
                 empoisonnee=fourmi.intoxication >= 1.0,
                 charge=fourmi.a_nourriture,
                 acide=getattr(fourmi, "a_acide", True),
-                abandon=getattr(fourmi, "abandon", False),
+                abandon=fourmi.abandon,
             )
             sprite = self.sprites.image(etat, echelle_de(fourmi.poid, z), angle)
+            if self._estompee(fourmi):
+                sprite = self._image_estompee(sprite)
             ecran.blit(sprite, sprite.get_rect(center=(sx, sy)))
 
-            if vivante and fourmi.intoxication >= SEUIL_BULLES:
+            if vivante and fourmi.intoxication >= SEUIL_BULLES and not self._estompee(fourmi):
                 for i in range(2):
                     montee = (self.temps * 14 + numero * 7 + i * 7) % 14
                     pygame.draw.circle(ecran, C.clair(C.VERT_ACIDE, 0.5), (sx + (i * 6 - 3) * z, sy - (6 + montee) * z), max(1, 2 * z), 1)
@@ -617,20 +827,51 @@ class Application:
             if fourmi.est_vivante:
                 cle = (fourmi.nid, fourmi.type_fourmi)
                 compte[cle] = compte.get(cle, 0) + 1
+        aide = "Clic : mettre en avant" if not self.en_avant else "Clic à nouveau : enlever"
+        image = self.polices["aide"].render(aide, True, C.TEXTE_INACTIF)
+        rect = image.get_rect(topright=(LARGEUR_PANNEAU - 16, y - 25))
+        pygame.draw.rect(ecran, C.PANNEAU, rect.inflate(10, 0))  # cache la ligne de la section
+        ecran.blit(image, rect)
+        limite = ecran.get_height() - 22 - len(RACCOURCIS) * 17
+        souris = pygame.mouse.get_pos()
+        self.rects_equipes = []
         for nid in self.graph.nids:
+            if y + HAUTEUR_EQUIPE > limite:
+                break
             couleur = couleur_equipe(self.graph, nid)
-            pygame.draw.circle(ecran, couleur, (24, y + 10), 7)
-            nom = self.polices["gras"].render(nid.nom_equipe, True, C.clair(couleur, 0.25))
-            ecran.blit(nom, (38, y))
-            reserve = self.polices["bouton"].render(f"réserve {nid.stock}", True, C.OR)
-            ecran.blit(reserve, reserve.get_rect(topright=(LARGEUR_PANNEAU - 16, y + 1)))
+            rect = pygame.Rect(8, y - 4, LARGEUR_PANNEAU - 20, HAUTEUR_EQUIPE - 4)
+            self.rects_equipes.append((rect, nid))
+            en_avant = nid in self.en_avant
+            estompee = bool(self.en_avant) and not en_avant
+            if en_avant:
+                pygame.draw.rect(ecran, C.sombre(couleur, 0.6), rect, border_radius=10)
+                pygame.draw.rect(ecran, couleur, rect, 2, border_radius=10)
+            elif rect.collidepoint(souris):
+                pygame.draw.rect(ecran, C.PANNEAU_CLAIR, rect, border_radius=10)
+
+            # La case à cocher, aux couleurs de l'équipe
+            boite = pygame.Rect(16, y + 2, 16, 16)
+            pygame.draw.rect(ecran, C.sombre(couleur, 0.3), boite, border_radius=4)
+            pygame.draw.rect(ecran, couleur, boite, 2, border_radius=4)
+            if en_avant:
+                pygame.draw.lines(ecran, C.TEXTE, False, [(boite.x + 3, boite.y + 8), (boite.x + 7, boite.y + 12), (boite.x + 13, boite.y + 3)], 3)
+
+            perdue = self.etat == GameState.SIMULATION and nid.stats.perdue
+            couleur_nom = C.TEXTE_INACTIF if perdue or estompee else C.clair(couleur, 0.25)
+            nom = self.polices["gras"].render(nid.nom_equipe, True, couleur_nom)
+            ecran.blit(nom, (40, y))
+            if perdue:
+                pygame.draw.line(ecran, C.TEXTE_INACTIF, (40, y + 11), (40 + nom.get_width(), y + 11), 2)
+            reserve = self.polices["bouton"].render(f"réserve {nid.stock}", True, C.TEXTE_INACTIF if estompee else C.OR)
+            ecran.blit(reserve, reserve.get_rect(topright=(LARGEUR_PANNEAU - 18, y + 1)))
             x = 18
             for type_fourmi, _, _, _ in TYPES:
                 icone = self._icone(type_fourmi, couleur, 0.62)
-                ecran.blit(icone, icone.get_rect(midleft=(x, y + 38)))
-                nombre = self.polices["gras"].render(str(compte.get((nid, type_fourmi), 0)), True, C.TEXTE)
-                ecran.blit(nombre, nombre.get_rect(midleft=(x + 26, y + 38)))
+                if estompee:
+                    icone = self._image_estompee(icone)
+                ecran.blit(icone, icone.get_rect(midleft=(x, y + 34)))
+                nombre = self.polices["gras"].render(str(compte.get((nid, type_fourmi), 0)), True,
+                                                     C.TEXTE_INACTIF if estompee else C.TEXTE)
+                ecran.blit(nombre, nombre.get_rect(midleft=(x + 26, y + 34)))
                 x += 60
-            y += 62
-            if y > ecran.get_height() - 110:
-                break
+            y += HAUTEUR_EQUIPE

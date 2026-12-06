@@ -21,6 +21,10 @@ DOSE_PAR_NOEUD = 0.5  # reçue en entrant dans un noeud
 EXPOSITION_PAR_SECONDE = 0.25  # reçue tant que la fourmi reste dans l'acide
 RECUPERATION_PAR_SECONDE = 0.02  # perdue chaque seconde loin de l'acide
 
+# Une équipe sans exploratrice est perdue : ses fourmis errent sans manger et
+# perdent en plus cette énergie chaque seconde. Elles meurent en moins de 30 s.
+FATIGUE_PAR_SECONDE = ENERGIE_MAX / 30
+
 # Chemin le moins encombré : un tunnel plein compte pour 1 + POIDS_ENCOMBREMENT
 # fois sa longueur. Avec 3, un tunnel plein "vaut" quatre tunnels vides.
 POIDS_ENCOMBREMENT = 3
@@ -51,6 +55,7 @@ class Fourmis:
     sensibilite_acide = 1.0  # 0 : l'acide ne l'intoxique jamais
     poid = 1  # place prise dans une salle ; la fourmi est dessinée plus grosse
     entre_zone_fleurie = True  # False : la fourmi évite les zones fleuries
+    abandon = False  # True quand son équipe a perdu toutes ses exploratrices
 
     def __init__(self, id_fourmis, nid):
         self.id_fourmis = id_fourmis
@@ -80,9 +85,17 @@ class Fourmis:
 
     # ---------- La santé ----------
 
-    def kill(self):
-        """Tue la fourmi. Le moteur la retire ensuite du graphe."""
+    def kill(self, cause="tuée"):
+        """Tue la fourmi. Le moteur la retire ensuite du graphe.
+
+        "cause" vaut "acide", "faim" ou "tuée". Le bilan de fin la compte.
+        """
+        if not self.est_vivante:
+            return
         self.est_vivante = False
+        stats = self.nid.stats
+        stats.mortes[self.type_fourmi] += 1
+        stats.causes[cause] += 1
         # Une fourmi morte ne prend plus de place dans le noeud ou l'arête
         self.position.retirerFourmisDansRacine(self)
 
@@ -99,10 +112,21 @@ class Fourmis:
         dose *= self.sensibilite_acide
         self.intoxication = min(1.0, self.intoxication + dose)
         if self.intoxication >= 1.0:
-            self.kill()
+            self.kill("acide")
 
     def passerLeTemps(self, duree):
         """Appelée à chaque pas du moteur. Un type de fourmi peut s'en servir."""
+
+    def abandonner(self):
+        """Son équipe a perdu : la fourmi lâche tout et erre jusqu'à mourir."""
+        self.abandon = True
+        self.a_nourriture = False
+
+    def sEpuiser(self, duree):
+        """Une fourmi qui a abandonné perd de l'énergie même immobile."""
+        self.energie -= FATIGUE_PAR_SECONDE * duree
+        if self.energie <= 0:
+            self.kill("faim")
 
     def manger(self):
         self.energie = ENERGIE_MAX
@@ -134,13 +158,17 @@ class Fourmis:
             self.entrerDansNoeud()
             return
 
-        self.agirSurNoeud(graph)
-        self.seNourrir()
+        if not self.abandon:
+            # Une fourmi qui a abandonné ne travaille plus et ne mange plus
+            self.agirSurNoeud(graph)
+            self.seNourrir()
         if self.energie <= 0:
-            self.kill()  # morte de faim
+            self.kill("faim")
             return
 
-        if self.position.zone is not None:
+        if self.abandon:
+            self.patrouiller()  # elle erre au hasard
+        elif self.position.zone is not None:
             self.marcherAuHasard()  # perdue dans le marécage
         else:
             self.prendreArete(graph)

@@ -42,7 +42,7 @@ class Guerriere(Fourmis):
 
     def passerLeTemps(self, duree):
         """Le compte à rebours avant la prochaine attaque."""
-        if not self.a_acide:
+        if not self.a_acide and not self.abandon:
             self.avant_attaque -= duree
             if self.avant_attaque <= 0:
                 self.a_acide = True  # prête : elle choisit sa cible au prochain noeud
@@ -88,6 +88,11 @@ class Guerriere(Fourmis):
         self.a_acide = False
         self.avant_attaque = random.uniform(ATTENTE_MIN, ATTENTE_MAX)
 
+    def abandonner(self):
+        super().abandonner()
+        self.cible = None
+        self.a_acide = False  # elle n'attaquera plus
+
     # ---------- Les actions ----------
 
     def agirSurNoeud(self, graph):
@@ -95,6 +100,7 @@ class Guerriere(Fourmis):
         if self.a_acide and self.position is self.cible:
             # L'acide retient son équipe : ses pompiers le laisseront en place
             graph.poser_acide(self.position, self.nid)
+            self.nid.stats.attaques += 1
             self.finirAttaque()
 
     def prendreArete(self, graph):

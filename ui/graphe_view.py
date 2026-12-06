@@ -3,12 +3,14 @@
 import math
 import time
 import tkinter as tk
+from tkinter import messagebox
 
 from model.arete import Arete
 from model.enums import GameState
 from model.nid import Nid
 from model.noeud import Noeud
 from model.nourriture import Nourriture
+from simulation.bilan import Bilan
 from simulation.moteur_simulation import MoteurSimulation
 from ui.dessin_graphe import DessinGraphe
 
@@ -20,7 +22,7 @@ FOURMIS_PAR_DEFAUT = 10  # exploratrices
 POMPIERS_PAR_DEFAUT = 2
 GUERRIERES_PAR_DEFAUT = 1
 VOLEUSES_PAR_DEFAUT = 1
-FOURMIS_MAX = 100  # par type et par nid
+FOURMIS_MAX = 200  # par type et par nid
 VITESSE_MAX = 20  # valeur la plus haute du curseur de vitesse
 PAS_MANUEL = 0.5  # secondes simulées par clic sur "Un pas"
 
@@ -412,8 +414,14 @@ class GrapheView(tk.Frame):
         self.instant_precedent = maintenant
         self.zone_dessin.afficher_image(en_mouvement=self.moteur.vitesse > 0)
 
+        if self.moteur.terminee:
+            # Une équipe est éliminée : la partie s'arrête et le bilan s'affiche
+            self.prochaine_image = None
+            nom = self.moteur.equipe_eliminee.nom_equipe
+            self._afficher_message(f"Partie terminée : {nom} est éliminée")
+            messagebox.showinfo("Bilan de la simulation", Bilan(self.moteur).texte(), parent=self)
         # Les mortes restent un court moment : la boucle continue jusqu'à leur retrait
-        if self.graph.fourmis:
+        elif self.graph.fourmis:
             # "after" rappelle cette méthode plus tard sans bloquer la fenêtre
             self.prochaine_image = self.after(INTERVALLE_MS, self._animer)
         else:

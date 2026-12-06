@@ -114,7 +114,8 @@ class Effets:
 
     # ---------- Les phéromones ----------
 
-    def dessiner_pheromones(self, ecran, cam):
+    def dessiner_pheromones(self, ecran, cam, en_avant=None):
+        """Les traces de phéromones. Avec "en_avant" (des nids), les autres équipes pâlissent."""
         z = cam.zoom
         for arete in self.graph.aretes:
             if not arete.pheromones:
@@ -132,12 +133,22 @@ class Effets:
             a = (a[0] + ux * ra, a[1] + uy * ra)
             b = (b[0] - ux * rb, b[1] - uy * rb)
             for type_pheromone, (couleur, cote) in TRAITS_PHEROMONES.items():
-                quantite = arete.quantite_totale(type_pheromone)
-                if quantite <= 0:
-                    continue
+                nettes = estompees = 0.0
+                for (nid, sorte), pheromone in arete.pheromones.items():
+                    if sorte is not type_pheromone:
+                        continue
+                    if en_avant and nid not in en_avant:
+                        estompees += pheromone.quantite
+                    else:
+                        nettes += pheromone.quantite
                 d = ECART_PHEROMONE * z * cote
-                largeur = max(1, round((1 + 2.5 * min(quantite, QUANTITE_AFFICHEE_MAX) / QUANTITE_AFFICHEE_MAX) * z))
-                pygame.draw.line(ecran, couleur, (a[0] + nx * d, a[1] + ny * d), (b[0] + nx * d, b[1] + ny * d), largeur)
+                debut, fin = (a[0] + nx * d, a[1] + ny * d), (b[0] + nx * d, b[1] + ny * d)
+                if estompees > 0 and nettes <= 0:
+                    # Presque fondue dans le sol : la trace d'une équipe qui n'est pas en avant
+                    pygame.draw.line(ecran, C.melanger(couleur, C.FOND_GALERIE, 0.8), debut, fin, max(1, round(z)))
+                if nettes > 0:
+                    largeur = max(1, round((1 + 2.5 * min(nettes, QUANTITE_AFFICHEE_MAX) / QUANTITE_AFFICHEE_MAX) * z))
+                    pygame.draw.line(ecran, couleur, debut, fin, largeur)
 
     # ---------- L'acide ----------
 

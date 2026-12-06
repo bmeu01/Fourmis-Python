@@ -1,15 +1,17 @@
 """Fait avancer la simulation par petits pas de temps."""
 
 import math
+from collections import Counter
 from uuid import uuid4
 
 from model.arete import Arete
-from model.enums import GameState
+from model.enums import GameState, TypeFourmi
 from model.exploratrice import Exploratrice
 from model.guerriere import Guerriere
 from model.marecage import RALENTISSEMENT
 from model.nourriture import Nourriture
 from model.pompier import Pompier
+from model.statistiques import StatsEquipe
 from model.voleuse import Voleuse
 
 SECONDES_PAR_LONGUEUR = 0.2  # temps de marche pour une unité de longueur
@@ -23,6 +25,13 @@ class MoteurSimulation:
     """Gère le temps : naissance, déplacements et évaporation.
 
     Le moteur ne dessine rien. L'interface lit le graphe puis l'affiche.
+
+    La fin de partie :
+    1. une équipe perd quand sa dernière exploratrice meurt. Plus personne ne
+       nourrit le nid : ses autres fourmis abandonnent. Elles errent au hasard,
+       ne travaillent plus (les pompiers n'éteignent plus) et meurent d'épuisement ;
+    2. la simulation s'arrête quand la dernière fourmi de cette équipe est morte.
+       "terminee" passe à True et le moteur ne bouge plus.
     """
 
     def __init__(
@@ -47,6 +56,9 @@ class MoteurSimulation:
         self.stocks = {}  # {nourriture: quantité au lancement}
         self.acide_initial = {}  # {noeud ou arête: taux d'acide au lancement}
         self.temps_depuis_propagation = 0.0
+        self.temps = 0.0  # secondes simulées depuis le lancement
+        self.terminee = False
+        self.equipe_eliminee = None  # le nid de l'équipe qui a perdu en premier
 
     def start_sim(self):
         """Mémorise la nourriture disponible puis crée les fourmis de chaque nid."""
@@ -57,16 +69,20 @@ class MoteurSimulation:
         self.stocks = {
             n: n.quantite for n in self.graph.noeuds if isinstance(n, Nourriture)
         }
+        self.temps = 0.0
+        self.terminee = False
+        self.equipe_eliminee = None
         for nid in self.graph.nids:
             nid.stock = 0  # les réserves des nids partent de zéro
+            nid.stats = StatsEquipe()
             self.spawn_ants(nid)
 
     def spawn_ants(self, nid):
         """Crée les fourmis dans leur nid."""
         classes = [c for c, nombre in self.effectifs.items() for _ in range(nombre)]
-        nid.non_pompiers_au_depart = sum(1 for c in classes if c is not Pompier)
         for numero, classe in enumerate(classes):
             fourmi = classe(uuid4(), nid)
+            nid.stats.nees[fourmi.type_fourmi] += 1
             # Chaque fourmi part un peu après la précédente pour rester visible
             fourmi.attente = numero * DELAI_ENTRE_DEPARTS
             self.graph.ajouter_fourmi(fourmi)
@@ -88,9 +104,12 @@ class MoteurSimulation:
         # ralentirait donc. Le moteur le coupe en plusieurs petits pas.
         nombre_de_pas = math.ceil(duree / PAS_MAX)
         for _ in range(nombre_de_pas):
+            if self.terminee:
+                return  # la partie est finie : plus rien ne bouge
             self._avancer_un_pas(duree / nombre_de_pas)
 
     def _avancer_un_pas(self, duree):
+        self.temps += duree
         for arete in self.graph.aretes:
             arete.evaporer_pheromones(duree)
 
@@ -107,6 +126,8 @@ class MoteurSimulation:
             if fourmi.est_vivante:
                 fourmi.subirAcide(duree)
                 fourmi.passerLeTemps(duree)
+                if fourmi.abandon:
+                    fourmi.sEpuiser(duree)
                 self._avancer(fourmi, duree)
             else:
                 fourmi.temps_mort += duree
@@ -115,6 +136,30 @@ class MoteurSimulation:
         # le parcours d'une liste ferait sauter la fourmi suivante
         for fourmi in [f for f in self.graph.fourmis if f.temps_mort >= DUREE_AGONIE]:
             self.graph.retirerFourmi(fourmi)
+
+        self._verifier_equipes()
+
+    def _verifier_equipes(self):
+        """Repère l'équipe qui vient de perdre, puis celle qui est éliminée."""
+        vivantes = Counter(
+            (f.nid, f.type_fourmi) for f in self.graph.fourmis if f.est_vivante
+        )
+        for nid in self.graph.nids:
+            stats = nid.stats
+            a_eu_des_exploratrices = stats.nees[TypeFourmi.EXPLORATRICE] > 0
+            plus_d_exploratrice = vivantes[(nid, TypeFourmi.EXPLORATRICE)] == 0
+            if not stats.perdue and a_eu_des_exploratrices and plus_d_exploratrice:
+                stats.temps_defaite = self.temps
+                for fourmi in self.graph.fourmis:
+                    if fourmi.est_vivante and fourmi.nid is nid:
+                        fourmi.abandonner()
+
+            survivantes = sum(vivantes[(nid, t)] for t in TypeFourmi)
+            if stats.perdue and stats.temps_elimination is None and survivantes == 0:
+                stats.temps_elimination = self.temps
+                if not self.terminee:
+                    self.terminee = True
+                    self.equipe_eliminee = nid
 
     def _avancer(self, fourmi, duree):
         if not fourmi.est_vivante:

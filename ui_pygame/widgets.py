@@ -83,20 +83,39 @@ class Case(Bouton):
         ecran.blit(image, image.get_rect(midleft=(boite.right + 8, self.rect.centery)))
 
 
-class Compteur(Element):
-    """Un nombre réglable avec "-" et "+". Maj + clic : de 10 en 10."""
+# L'appui long sur "-" ou "+" : attente avant la répétition, puis rythme
+DELAI_REPETITION = 0.4  # secondes
+INTERVALLE_REPETITION = 0.06
+ACCELERATION_APRES = 1.5  # secondes d'appui : le pas passe alors de 1 à 5
+CHIFFRES_MAX = 3
 
-    def __init__(self, texte, icone, valeur, minimum=0, maximum=100):
+
+class Compteur(Element):
+    """Un nombre réglable de trois façons.
+
+    - "-" et "+" : un clic change de 1 (Maj + clic : de 10). En restant appuyé,
+      le nombre défile, de plus en plus vite ;
+    - la molette sur le compteur ;
+    - un clic sur le nombre : on l'écrit au clavier, Entrée pour valider.
+    """
+
+    def __init__(self, texte, icone, valeur, minimum=0, maximum=200):
         super().__init__()
         self.texte = texte
         self.icone = icone  # image d'une fourmi
         self.valeur = valeur
         self.minimum, self.maximum = minimum, maximum
+        self.appui = None  # (pas, instant du début, instant de la prochaine répétition)
+        self.saisie = None  # le texte en cours d'écriture, ou None
 
     def _boutons(self):
-        moins = pygame.Rect(self.rect.right - 86, self.rect.y + 3, 24, self.rect.h - 6)
+        moins = pygame.Rect(self.rect.right - 92, self.rect.y + 3, 24, self.rect.h - 6)
         plus = pygame.Rect(self.rect.right - 26, self.rect.y + 3, 24, self.rect.h - 6)
         return moins, plus
+
+    def _zone_nombre(self):
+        moins, plus = self._boutons()
+        return pygame.Rect(moins.right + 3, self.rect.y + 4, plus.left - moins.right - 6, self.rect.h - 8)
 
     def dessiner(self, ecran, polices, souris):
         actif = self.actif()
@@ -110,8 +129,22 @@ class Compteur(Element):
             fond_bouton(ecran, rect, C.BOUTON if actif else C.BOUTON_INACTIF, actif and rect.collidepoint(souris))
             s = polices["bouton"].render(signe, True, couleur_texte)
             ecran.blit(s, s.get_rect(center=rect.center))
+
+        zone = self._zone_nombre()
+        if self.saisie is not None:
+            pygame.draw.rect(ecran, C.TEXTE, zone, border_radius=5)
+            pygame.draw.rect(ecran, C.OR, zone, 2, border_radius=5)
+            nombre = polices["gras"].render(self.saisie, True, C.NOIR)
+            rect = nombre.get_rect(center=zone.center)
+            ecran.blit(nombre, rect)
+            if pygame.time.get_ticks() // 500 % 2 == 0:  # le curseur clignote
+                x = rect.right + 1 if self.saisie else zone.centerx
+                pygame.draw.line(ecran, C.NOIR, (x, zone.y + 5), (x, zone.bottom - 5), 2)
+            return
+        if actif and zone.collidepoint(souris):
+            pygame.draw.rect(ecran, C.PANNEAU_CLAIR, zone, border_radius=5)
         nombre = polices["gras"].render(str(self.valeur), True, C.OR if actif else C.TEXTE_INACTIF)
-        ecran.blit(nombre, nombre.get_rect(center=((moins.right + plus.left) // 2, self.rect.centery)))
+        ecran.blit(nombre, nombre.get_rect(center=zone.center))
 
     def changer(self, pas):
         self.valeur = max(self.minimum, min(self.maximum, self.valeur + pas))
@@ -121,13 +154,53 @@ class Compteur(Element):
             return self.rect.collidepoint(pos)
         moins, plus = self._boutons()
         pas = 10 if pygame.key.get_mods() & pygame.KMOD_SHIFT else 1
-        if moins.collidepoint(pos):
-            self.changer(-pas)
-            return True
-        if plus.collidepoint(pos):
-            self.changer(pas)
+        for rect, sens in ((moins, -1), (plus, 1)):
+            if rect.collidepoint(pos):
+                self.valider()
+                self.changer(sens * pas)
+                maintenant = pygame.time.get_ticks() / 1000
+                self.appui = (sens * pas, maintenant, maintenant + DELAI_REPETITION)
+                return True
+        if self._zone_nombre().collidepoint(pos):
+            self.saisie = ""  # on écrit un nouveau nombre
             return True
         return self.rect.collidepoint(pos)
+
+    def lacher(self):
+        self.appui = None
+
+    def mettre_a_jour(self):
+        """Appelée à chaque image : fait défiler le nombre pendant un appui long."""
+        if self.appui is None:
+            return
+        if not pygame.mouse.get_pressed()[0]:
+            self.appui = None  # le bouton a été lâché hors de la fenêtre
+            return
+        pas, debut, prochaine = self.appui
+        maintenant = pygame.time.get_ticks() / 1000
+        if maintenant >= prochaine:
+            rapide = maintenant - debut > ACCELERATION_APRES and abs(pas) == 1
+            self.changer(pas * 5 if rapide else pas)
+            self.appui = (pas, debut, maintenant + INTERVALLE_REPETITION)
+
+    def touche(self, ev):
+        """Pendant la saisie : chiffres, retour arrière, Entrée, Échap. Renvoie True si utilisée."""
+        if self.saisie is None:
+            return False
+        if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_TAB):
+            self.valider()
+        elif ev.key == pygame.K_ESCAPE:
+            self.saisie = None
+        elif ev.key == pygame.K_BACKSPACE:
+            self.saisie = self.saisie[:-1]
+        elif ev.unicode.isdigit() and len(self.saisie) < CHIFFRES_MAX:
+            self.saisie += ev.unicode
+        return True  # pendant la saisie, aucune autre touche n'agit
+
+    def valider(self):
+        if self.saisie:
+            self.valeur = max(self.minimum, min(self.maximum, int(self.saisie)))
+        self.saisie = None
 
     def molette(self, pos, sens):
         if self.rect.collidepoint(pos) and self.actif():
@@ -208,3 +281,17 @@ def picto_pas(ecran, r, couleur):
 def picto_goutte(ecran, r, couleur):
     pygame.draw.circle(ecran, C.VERT_ACIDE, (r.centerx, r.bottom - 5), 5)
     pygame.draw.polygon(ecran, C.VERT_ACIDE, [(r.centerx - 5, r.bottom - 6), (r.centerx, r.y), (r.centerx + 5, r.bottom - 6)])
+
+
+def picto_graphique(ecran, r, couleur):
+    for i, h in enumerate((7, 12, 16)):
+        pygame.draw.rect(ecran, couleur, (r.x + 1 + i * 5, r.bottom - h, 4, h))
+
+
+def picto_cartes(ecran, r, couleur):
+    """Une carte pliée en trois."""
+    points = [(r.x, r.y + 2), (r.x + 5, r.y), (r.x + 10, r.y + 2), (r.right, r.y),
+              (r.right, r.bottom - 2), (r.x + 10, r.bottom), (r.x + 5, r.bottom - 2), (r.x, r.bottom)]
+    pygame.draw.polygon(ecran, couleur, points, 2)
+    pygame.draw.line(ecran, couleur, (r.x + 5, r.y), (r.x + 5, r.bottom - 2), 2)
+    pygame.draw.line(ecran, couleur, (r.x + 10, r.y + 2), (r.x + 10, r.bottom), 2)

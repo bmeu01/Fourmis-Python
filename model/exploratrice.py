@@ -5,6 +5,7 @@ import random
 from model.enums import TypeFourmi, TypePheromone
 from model.fourmis import Fourmis
 from model.nourriture import Nourriture
+from model.statistiques import Trajet
 
 EXPLORATION = 0.1  # chance d'ignorer les phéromones : 0.1 veut dire 1 fois sur 10
 
@@ -15,6 +16,16 @@ class Exploratrice(Fourmis):
     def __init__(self, id_fourmis, nid):
         super().__init__(id_fourmis, nid)
         self.chemin = []  # liste de (noeud quitté, arête prise) depuis le nid
+        # Mesures de l'aller en cours, pour comparer avec les algorithmes
+        self.distance_marchee = 0.0
+        self.duree_trajet = 0.0
+
+    def passerLeTemps(self, duree):
+        self.duree_trajet += duree
+
+    def sEngager(self, arete):
+        super().sEngager(arete)
+        self.distance_marchee += arete.longueur
 
     def agirSurNoeud(self, graph):
         """Dépose la nourriture à son nid ou en prend une unité à la source.
@@ -28,16 +39,29 @@ class Exploratrice(Fourmis):
             if self.a_nourriture:
                 self.a_nourriture = False
                 noeud.stock += 1  # la nourriture rejoint la réserve du nid
+                noeud.stats.nourriture_rapportee += 1
                 self.noeud_origine = None
             self.chemin.clear()  # un nouveau trajet commence ici
+            self.distance_marchee = 0.0
+            self.duree_trajet = 0.0
 
         elif isinstance(noeud, Nourriture):
             if noeud.quantite > 0 and not self.a_nourriture:
                 noeud.quantite -= 1
                 self.a_nourriture = True
                 self.noeud_origine = None
+                self.noterTrajet(noeud)
 
         self.oublierBoucle()
+
+    def noterTrajet(self, nourriture):
+        """Garde les mesures de cet aller dans les statistiques de l'équipe."""
+        if not self.chemin or self.chemin[0][0] is not self.nid:
+            return  # le trajet n'est pas parti du nid (elle a mangé sa charge en route)
+        noeuds = [n for n, _ in self.chemin] + [nourriture]
+        longueur = sum(a.longueur for _, a in self.chemin)
+        trajet = Trajet(self.distance_marchee, self.duree_trajet, noeuds, longueur)
+        self.nid.stats.noter_trajet(nourriture, trajet)
 
     def oublierBoucle(self):
         """Efface du chemin le détour qui ramène à un noeud déjà visité.

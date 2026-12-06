@@ -1,6 +1,7 @@
 """Construit un graphe à partir d'un fichier JSON."""
 
 import json
+from pathlib import Path
 from uuid import UUID
 
 from model.arete import Arete
@@ -40,6 +41,33 @@ def charger_json(chemin):
         graph.ajouter_zone(_lire_zone(d, noeuds_par_id))
 
     return graph, positions
+
+
+# Les effectifs proposés quand le fichier ne donne pas de "preset"
+PRESET_PAR_DEFAUT = {"exploratrices": 10, "pompiers": 2, "guerrieres": 1, "voleuses": 1}
+
+
+def infos_carte(chemin):
+    """Lit la présentation d'une carte, sans construire le graphe.
+
+    Un fichier peut avoir en plus "nom", "description" et "preset" (les
+    effectifs conseillés pour chaque type de fourmi, par nid).
+    """
+    with open(chemin, encoding="utf-8") as fichier:
+        donnees = json.load(fichier)
+    noeuds = donnees["noeuds"]
+    return {
+        "chemin": Path(chemin),
+        "nom": donnees.get("nom", Path(chemin).stem),
+        "description": donnees.get("description", ""),
+        "preset": {**PRESET_PAR_DEFAUT, **donnees.get("preset", {})},
+        "noeuds": len(noeuds),
+        "aretes": len(donnees["aretes"]),
+        "equipes": sum(1 for n in noeuds if n["type_salle"] == "NID"),
+        "marecages": len(donnees.get("zones", [])),
+        "nourriture": sum(n.get("quantite", 0) for n in noeuds if n["type_salle"] == "NOURRITURE"),
+        "donnees": donnees,  # pour dessiner la miniature
+    }
 
 
 def _caracteristiques_communes(d):

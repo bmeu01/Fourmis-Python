@@ -2,6 +2,7 @@
 
 from model.enums import TypeSalle
 from model.noeud import Noeud
+from model.statistiques import StatsEquipe
 
 
 class Nid(Noeud):
@@ -9,5 +10,5 @@ class Nid(Noeud):
         # "options" transmet les autres caractéristiques à la classe Noeud
         super().__init__(type_salle=TypeSalle.NID, **options)
         self.nom_equipe = nom_equipe
-        self.non_pompiers_au_depart = 0  # rempli par le moteur au lancement
         self.stock = 0  # nourriture rapportée au nid (les voleuses ennemies la prennent)
+        self.stats = StatsEquipe()  # remise à zéro par le moteur au lancement

@@ -1,4 +1,6 @@
 {
+  "nom": "Le grand terrain",
+  "description": "Deux fourmilières face à face, un marécage au centre et des zones fleuries. La carte d'origine du projet.",
   "noeuds": [
     {
       "id": "00000000-0000-0000-0000-000000001001",
