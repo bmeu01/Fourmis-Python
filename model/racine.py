@@ -38,6 +38,8 @@ class Racine:
         # Les fourmis vivantes qui sont ici. C'est la seule liste de ce genre :
         # un Noeud et une Arete l'héritent de Racine.
         self.fourmis_dans_racine = []
+        # Les fourmis mortes ici, qui restent DUREE_AGONIE secondes (voir le moteur)
+        self.cadavres = []
         # Le nid de l'équipe qui a lancé l'acide ici (None : acide posé à la main)
         self.equipe_acide = None
 
@@ -56,12 +58,15 @@ class Racine:
 
     def viderFourmisDansRacine(self):
         self.fourmis_dans_racine.clear()
+        self.cadavres.clear()
         self.mettreAJourOccupation()
 
     def calculerPoidTotal(self):
         poid_total = 0
         for fourmi in self.fourmis_dans_racine:
             poid_total += fourmi.poid
+        for cadavre in self.cadavres:  # un corps prend encore sa place
+            poid_total += cadavre.poid
         return poid_total
 
     def mettreAJourOccupation(self):

@@ -18,6 +18,7 @@ class Exploratrice(Fourmis):
         self.chemin = []  # liste de (noeud quitté, arête prise) depuis le nid
         # Mesures de l'aller en cours, pour comparer avec les algorithmes
         self.distance_marchee = 0.0
+        self.etapes = 0  # tunnels traversés depuis le nid, détours compris
         self.duree_trajet = 0.0
 
     def passerLeTemps(self, duree):
@@ -26,6 +27,7 @@ class Exploratrice(Fourmis):
     def sEngager(self, arete):
         super().sEngager(arete)
         self.distance_marchee += arete.longueur
+        self.etapes += 1
 
     def agirSurNoeud(self, graph):
         """Dépose la nourriture à son nid ou en prend une unité à la source.
@@ -43,6 +45,7 @@ class Exploratrice(Fourmis):
                 self.noeud_origine = None
             self.chemin.clear()  # un nouveau trajet commence ici
             self.distance_marchee = 0.0
+            self.etapes = 0
             self.duree_trajet = 0.0
 
         elif isinstance(noeud, Nourriture):
@@ -60,7 +63,7 @@ class Exploratrice(Fourmis):
             return  # le trajet n'est pas parti du nid (elle a mangé sa charge en route)
         noeuds = [n for n, _ in self.chemin] + [nourriture]
         longueur = sum(a.longueur for _, a in self.chemin)
-        trajet = Trajet(self.distance_marchee, self.duree_trajet, noeuds, longueur)
+        trajet = Trajet(self.distance_marchee, self.duree_trajet, noeuds, longueur, self.etapes)
         self.nid.stats.noter_trajet(nourriture, trajet)
 
     def oublierBoucle(self):
@@ -77,6 +80,7 @@ class Exploratrice(Fourmis):
         """Choisit une arête, y pose une phéromone puis s'y engage."""
         aretes = self.aretesPraticables()
         if not aretes:
+            self.bloquee = True
             return  # aucune sortie : la fourmi attend sur le noeud
 
         if self.a_nourriture and self.chemin and self.chemin[-1][1] in aretes:
@@ -103,6 +107,8 @@ class Exploratrice(Fourmis):
             # oublierBoucle() effacera les allers-retours à l'arrivée
             self.chemin.append((self.position, destination))
             self.sEngager(destination)
+        else:
+            self.bloquee = True
 
     def choisirArete(self, aretes):
         """Renvoie une des arêtes, choisie d'après les phéromones et le hasard."""

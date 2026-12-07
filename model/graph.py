@@ -34,6 +34,9 @@ class Graph:
     def retirerFourmi(self, fourmi):
         if fourmi in self.fourmis and not fourmi.est_vivante:
             self.fourmis.remove(fourmi)
+            if fourmi in fourmi.position.cadavres:
+                fourmi.position.cadavres.remove(fourmi)  # le tunnel est de nouveau libre
+                fourmi.position.mettreAJourOccupation()
 
     def ajouter_arete(self, arete):
         if arete is None or arete in self.aretes:

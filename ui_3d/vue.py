@@ -11,13 +11,16 @@ brillants ou mats comme dans Blender.
 Commandes dans la fenêtre 3D :
 - clic gauche + glisser : tourner autour du diorama ;
 - clic droit + glisser, ou flèches : se déplacer ;
-- molette : zoomer ;  F : tout voir.
+- molette : zoomer ;  F : tout voir ;
+- 1 à 5 : suivre une fourmi au hasard de cette équipe (encore : une autre) ;
+  V : derrière elle ou à travers ses yeux ;  Échap : arrêter de la suivre.
 """
 
 import math
+import random
 
 import numpy as np
-from panda3d.core import (AmbientLight, DirectionalLight, KeyboardButton, MouseButton, Point2, Point3, TextNode,
+from panda3d.core import (AmbientLight, DirectionalLight, KeyboardButton, MouseButton, Point2, Point3, TextNode, Vec3,
                           TransparencyAttrib, WindowProperties, loadPrcFileData)
 
 from model.arete import Arete
@@ -49,7 +52,68 @@ ACIDE_FAIBLE = np.array((0.9, 1.5, 0.22))  # vert-jaune pâle, au début
 ACIDE_FORT = np.array((0.3, 1.9, 0.04))  # vert franc, quand l'acide est fort
 BULLE = (1.1, 1.6, 0.6)
 SEUIL_INTOXICATION = 0.15  # comme les bulles de la 2D
-AIDE = "Clic gauche + glisser : tourner     Clic droit + glisser / flèches : se déplacer     Molette : zoom     F : tout voir"
+AIDE = ("Clic gauche + glisser : tourner     Clic droit + glisser / flèches : se déplacer     Molette : zoom     "
+        "F : tout voir     1 à 5 : suivre une fourmi de l'équipe     L : légende")
+# La légende : (couleur de la pastille ou None pour une note, texte) ; None seul = titre de partie
+LEGENDE = (
+    (None, "PHÉROMONES : la brume dans les galeries"),
+    (C.TURQUOISE, "turquoise : « je cherche » (fourmi vide)"),
+    (C.VIOLET, "violet : « j'en rapporte » (fourmi chargée)"),
+    ("note", "brume large et dense = odeur forte"),
+    ("note", "chaque équipe ne sent que ses propres odeurs"),
+    (None, "NOURRITURE"),
+    (C.GRAINE, "tas de graines : une source, il fond quand elle se vide"),
+    (C.GRAINE_FONCE, "graine sur le dos : la fourmi en rapporte une"),
+    (None, "DANGERS"),
+    (C.VERT_ACIDE, "nuage vert : acide, il se répand et grossit"),
+    ((150, 230, 90), "halo vert et bulles : fourmi intoxiquée"),
+    ((255, 204, 40), "panneau « ! » : fourmi bloquée"),
+)
+NOMS_TYPES = {"Exploratrice": "une exploratrice", "Guerriere": "une guerrière", "Voleuse": "une voleuse",
+              "Pompier": "une pompière"}
+SUIVI_MIN, SUIVI_MAX = 1.5, 40  # distance de la caméra à la fourmi suivie
+# La caméra ne saute jamais : elle est tirée par des ressorts amortis. Le nombre est
+# le temps (en secondes) qu'elle met environ à arriver ; plus petit, plus vif.
+TEMPS_LIBRE = 0.16  # caméra libre : tourner, zoomer, se déplacer
+TEMPS_RETOUR = 0.4  # les longs trajets : F (tout voir), fin du suivi
+TEMPS_POSITION = 0.12  # suivi : le point suivi rattrape la fourmi (elle saute un peu dans les salles)
+TEMPS_CAP = 0.45  # suivi : la caméra repasse lentement dans son dos quand elle tourne
+TEMPS_CAP_YEUX = 0.2  # vue des yeux : le regard suit plus vite
+TEMPS_ENVOL = 0.45  # le vol de la caméra vers la fourmi au début du suivi
+CHAMP_LIBRE, CHAMP_SUIVI, CHAMP_YEUX = 50.0, 55.0, 70.0  # angle de vue en degrés
+
+
+def ecart_angle(depart, arrivee):
+    """Le plus petit angle (en degrés, de -180 à 180) pour aller de "depart" à "arrivee"."""
+    return (arrivee - depart + 180) % 360 - 180
+
+
+class Ressort:
+    """Une valeur (un nombre ou un tableau) tirée vers sa cible par un ressort amorti.
+
+    Elle démarre en douceur, ne dépasse jamais la cible et s'arrête en douceur. Le
+    calcul est exact quel que soit le temps entre deux images : le mouvement est le
+    même à 30 ou à 60 images par seconde.
+    """
+
+    def __init__(self, valeur, temps):
+        self.valeur = np.array(valeur, dtype=float)
+        self.vitesse = np.zeros_like(self.valeur)
+        self.temps = temps
+
+    def aller(self, voulu, duree):
+        omega = 2.0 / self.temps
+        x = omega * duree
+        amorti = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+        ecart = self.valeur - voulu
+        elan = (self.vitesse + omega * ecart) * duree
+        self.vitesse = (self.vitesse - omega * elan) * amorti
+        self.valeur = voulu + (ecart + elan) * amorti
+        return self.valeur
+
+    def arrive(self, voulu):
+        return np.max(np.abs(self.valeur - voulu)) < 1e-4 and np.max(np.abs(self.vitesse)) < 1e-4
+
 
 _base = None  # Panda3D n'accepte qu'un seul ShowBase : on le garde d'une carte à l'autre
 _pipeline = None  # le rendu PBR (simplepbr), refait quand la fenêtre est rouverte
@@ -117,11 +181,28 @@ class Vue3D:
         self.base.win.setCloseRequestEvent("fermeture-3d")
         self.base.setBackgroundColor(*FOND)
         self.fermee = False
-        self.evenements = ("fermeture-3d", "wheel_up", "wheel_down", "f")
+        self.evenements = ["fermeture-3d", "wheel_up", "wheel_down", "f", "v", "escape", "l"]
         self.base.accept("fermeture-3d", self._demande_fermeture)
         self.base.accept("wheel_up", self._zoomer, [1 / 1.15])
         self.base.accept("wheel_down", self._zoomer, [1.15])
         self.base.accept("f", self.cadrer)
+        self.base.accept("v", self._changer_vue_suivi)
+        self.base.accept("escape", self.arreter_suivi)
+        self.base.accept("l", self._basculer_legende)
+        for equipe in range(5):
+            self.base.accept(str(equipe + 1), self.suivre_equipe, [equipe])
+            self.evenements.append(str(equipe + 1))
+        # La fourmi suivie par la caméra (touches 1 à 5), ou None
+        self.suivie = None
+        self.pose_suivie = None  # (x, y, z, cap) dans le diorama, relevée à chaque image
+        self.yeux = False  # False : derrière elle ; True : à travers ses yeux
+        self.distance_suivi = 6.5
+        self.ancre = None  # les ressorts du suivi : point suivi, cap, recul, caméra
+        self.envol = 0.0  # 1 au début du suivi, puis 0 : la caméra vole vers la fourmi
+        # La caméra libre : cap, inclinaison, distance et cible sont où on veut aller,
+        # self.vue est où elle est vraiment [cap, inclinaison, distance, x, y]
+        self.vue = None
+        self.champ = Ressort(CHAMP_LIBRE, TEMPS_LIBRE * 2)
 
         self.modeles = MemoireModeles()
         self.materiau_fourmi = M.materiau(0.3)
@@ -149,6 +230,7 @@ class Vue3D:
             self.base.ignore(evenement)
         for texte in self.textes:
             texte.destroy()
+        self.legende.removeNode()
         self._effacer_etiquettes()
         if self.racine is not None:
             self.racine.removeNode()
@@ -205,32 +287,117 @@ class Vue3D:
                                  fg=(1, 0.96, 0.88, 1), **commun)
         self.aide = OnscreenText(text=AIDE, parent=self.base.a2dBottomLeft, pos=(0.05, 0.05), scale=0.038,
                                  fg=(1, 0.94, 0.86, 1), **commun)
-        self.textes = [self.titre, self.etat, self.aide]
+        self.texte_suivi = OnscreenText(text="", parent=self.base.a2dTopLeft, pos=(0.05, -0.23), scale=0.045,
+                                        fg=(1, 0.84, 0.3, 1), **commun)
+        self.textes = [self.titre, self.etat, self.aide, self.texte_suivi]
+        self._creer_legende(OnscreenText, commun)
+
+    def _creer_legende(self, OnscreenText, commun):
+        """En haut à droite : ce que veulent dire les couleurs. L la cache ou la montre."""
+        from panda3d.core import CardMaker
+
+        self.legende = self.base.a2dTopRight.attachNewNode("legende")
+        self.legende.setBin("gui-popup", 0)  # par-dessus les noms des salles et des nids
+        largeur, pas, taille = 1.02, 0.052, 0.036
+        hauteur = 0.12 + pas * len(LEGENDE)
+        gauche = -largeur - 0.04
+        fond = CardMaker("fond")
+        fond.setFrame(gauche, -0.04, -0.04 - hauteur, -0.04)
+        carte = self.legende.attachNewNode(fond.generate())
+        carte.setColor(0.08, 0.055, 0.04, 0.82)
+        carte.setTransparency(TransparencyAttrib.MAlpha)
+        OnscreenText(text="Légende", parent=self.legende, pos=(gauche + 0.04, -0.11), scale=0.05,
+                     fg=(1, 0.84, 0, 1), **commun)
+        OnscreenText(text="L : cacher", parent=self.legende, pos=(-0.08, -0.105), scale=0.032,
+                     fg=(0.7, 0.63, 0.53, 1), **{**commun, "align": TextNode.ARight})
+        y = -0.12
+        for couleur, texte in LEGENDE:
+            y -= pas
+            if couleur is None:  # titre de partie
+                OnscreenText(text=texte, parent=self.legende, pos=(gauche + 0.04, y), scale=0.034,
+                             fg=(0.7, 0.63, 0.53, 1), **commun)
+                continue
+            if couleur == "note":
+                OnscreenText(text=texte, parent=self.legende, pos=(gauche + 0.14, y), scale=taille * 0.88,
+                             fg=(0.82, 0.76, 0.66, 1), **commun)
+                continue
+            pastille = CardMaker("pastille")
+            pastille.setFrame(gauche + 0.05, gauche + 0.11, y - 0.004, y + 0.026)
+            self.legende.attachNewNode(pastille.generate()).setColor(*(c / 255 for c in couleur), 1)
+            OnscreenText(text=texte, parent=self.legende, pos=(gauche + 0.14, y), scale=taille,
+                         fg=(1, 0.96, 0.88, 1), **commun)
+
+    def _basculer_legende(self):
+        if self.legende.isHidden():
+            self.legende.show()
+        else:
+            self.legende.hide()
 
     # ---------- La caméra ----------
 
     def cadrer(self):
+        """F : tout le plateau. La caméra y glisse (la première fois, elle y est d'emblée)."""
+        self.arreter_suivi()
         x0, x1, y0, y1 = boite_englobante(self.diorama)
         self.cible = [(x0 + x1) / 2, (y0 + y1) / 2 - (y1 - y0) * 0.04]
         self.distance = max(x1 - x0, (y1 - y0) * 1.3) * 1.2  # tout le plateau, bords compris
+        if self.vue is not None:  # le chemin le plus court pour se remettre face au plateau
+            self.vue.valeur[0] -= round(self.vue.valeur[0] / 360) * 360
         self.cap = 0.0
         self.inclinaison = 50.0
-        self._placer_camera()
+        if self.vue is not None:
+            self.vue.temps = TEMPS_RETOUR
+        if self.vue is None:
+            self.vue = Ressort([self.cap, self.inclinaison, self.distance, *self.cible], TEMPS_LIBRE)
+            self._placer_camera()
 
     def _zoomer(self, facteur):
+        if self.suivie is not None:
+            self.distance_suivi = max(SUIVI_MIN, min(SUIVI_MAX, self.distance_suivi * facteur))
+            return
         self.distance = max(DISTANCE_MIN, min(DISTANCE_MAX, self.distance * facteur))
+        self.vue.temps = TEMPS_LIBRE
+
+    def _lisser_camera(self, duree):
+        """La caméra libre glisse vers le cap, l'inclinaison, la distance et la cible voulus."""
+        if self.suivie is not None:
+            return
+        voulue = np.array([self.cap, self.inclinaison, self.distance, *self.cible])
+        if self.vue.arrive(voulue) and self.champ.arrive(CHAMP_LIBRE):
+            return  # arrivée : rien à refaire
+        self.vue.aller(voulue, duree)
+        self.champ.aller(CHAMP_LIBRE, duree)
         self._placer_camera()
 
     def _placer_camera(self):
-        horizontale = self.distance * math.cos(math.radians(self.inclinaison))
-        hauteur = self.distance * math.sin(math.radians(self.inclinaison))
-        cap = math.radians(self.cap)
-        x = self.cible[0] + horizontale * math.sin(cap)
-        y = self.cible[1] - horizontale * math.cos(cap)
+        cap, inclinaison, distance, cx, cy = self.vue.valeur
+        horizontale = distance * math.cos(math.radians(inclinaison))
+        hauteur = distance * math.sin(math.radians(inclinaison))
+        cap = math.radians(cap)
+        x = cx + horizontale * math.sin(cap)
+        y = cy - horizontale * math.cos(cap)
         self.base.camera.setPos(x, y, hauteur)
-        self.base.camera.lookAt(self.cible[0], self.cible[1], 0)
-        self.base.camLens.setNearFar(max(0.05, self.distance * 0.01), 3000)
-        self.base.camLens.setFov(50)
+        self.base.camera.lookAt(cx, cy, 0)
+        self.base.camLens.setNearFar(max(0.05, distance * 0.01), 3000)
+        self.base.camLens.setFov(float(self.champ.valeur))
+
+    def _vue_depuis_camera(self):
+        """Le cap, l'inclinaison, la distance et la cible qui donnent la caméra telle qu'elle est.
+
+        Sert quand on arrête de suivre une fourmi : la caméra libre repart de là, sans saut.
+        """
+        render = self.base.render
+        p = self.base.camera.getPos(render)
+        devant = self.base.camera.getQuat(render).getForward()
+        if devant.z < -0.05:
+            sol = p + devant * (-p.z / devant.z)  # là où le regard touche le sol
+        else:
+            sol = p + devant * 10
+        cx, cy = sol.x, sol.y
+        distance = max(DISTANCE_MIN * 0.5, min(DISTANCE_MAX, math.dist((p.x, p.y, p.z), (cx, cy, 0))))
+        inclinaison = math.degrees(math.asin(max(-1.0, min(1.0, p.z / distance))))
+        cap = math.degrees(math.atan2(p.x - cx, -(p.y - cy)))
+        return [cap, inclinaison, distance, cx, cy]
 
     def _commandes(self, duree):
         souris = self.base.mouseWatcherNode
@@ -238,14 +405,18 @@ class Vue3D:
             position = (souris.getMouseX(), souris.getMouseY())
             gauche = souris.isButtonDown(MouseButton.one())
             droit = souris.isButtonDown(MouseButton.three())
-            if self.souris_avant is not None and (gauche or droit):
+            if self.suivie is not None and droit:
+                self._lacher_suivi()  # se déplacer, c'est arrêter de la suivre
+            if self.suivie is not None:
+                self.souris_avant = None
+            elif self.souris_avant is not None and (gauche or droit):
+                self.vue.temps = TEMPS_LIBRE
                 dx, dy = position[0] - self.souris_avant[0], position[1] - self.souris_avant[1]
                 if gauche:
                     self.cap -= dx * 120
                     self.inclinaison = max(6, min(89, self.inclinaison - dy * 70))
                 else:
                     self._deplacer(-dx * self.distance * 0.6, -dy * self.distance * 0.6)
-                self._placer_camera()
             self.souris_avant = position
         else:
             self.souris_avant = None
@@ -253,14 +424,144 @@ class Vue3D:
         for touche, (dx, dy) in ((KeyboardButton.left(), (-pas, 0)), (KeyboardButton.right(), (pas, 0)),
                                  (KeyboardButton.up(), (0, pas)), (KeyboardButton.down(), (0, -pas))):
             if souris.isButtonDown(touche):
+                self._lacher_suivi()
+                self.vue.temps = TEMPS_LIBRE
                 self._deplacer(dx, dy)
-                self._placer_camera()
 
     def _deplacer(self, droite, avant):
         """Déplace le point visé dans le repère de la caméra (vers la droite, vers l'avant), à plat."""
         cap = math.radians(self.cap)
         self.cible[0] += droite * math.cos(cap) - avant * math.sin(cap)
         self.cible[1] += droite * math.sin(cap) + avant * math.cos(cap)
+
+    # ---------- Suivre une fourmi ----------
+
+    def suivre_equipe(self, equipe):
+        """Touche 1 à 5 : la caméra suit une fourmi vivante de cette équipe, prise au hasard."""
+        nids = self.app.graph.nids
+        if equipe >= len(nids):
+            return
+        nid = nids[equipe]
+        vivantes = [f for f in self.app.graph.fourmis if f.est_vivante and f.nid is nid]
+        if self.suivie in vivantes and len(vivantes) > 1:
+            vivantes.remove(self.suivie)  # appuyer encore : une autre
+        if not vivantes:
+            self.texte_suivi.setText(f"{nid.nom_equipe} n'a plus de fourmi en vie.")
+            return
+        if self.suivie is None:
+            self.ancre = None  # on part de là où est la caméra
+            self.envol = 1.0
+        self.suivie = random.choice(vivantes)
+        self.pose_suivie = None
+        self._ecrire_suivi()
+
+    def arreter_suivi(self):
+        """Arrête de suivre ; la caméra remonte en douceur là où elle était avant."""
+        if self.suivie is None:
+            return
+        self.suivie = None
+        self.texte_suivi.setText("")
+        vue = self._vue_depuis_camera()
+        vue[0] = self.cap + ecart_angle(self.cap, vue[0])  # tourner du plus court côté
+        self.vue = Ressort(vue, TEMPS_RETOUR)  # repart de là où elle est, sans saut
+
+    def _lacher_suivi(self):
+        """On se déplace : la caméra libre repart d'où elle est, sans bouger d'un coup."""
+        if self.suivie is None:
+            return
+        self.arreter_suivi()
+        self.cap, inclinaison, self.distance, *self.cible = (float(v) for v in self.vue.valeur)
+        self.inclinaison = max(6, min(89, inclinaison))
+        self.vue.temps = TEMPS_LIBRE
+
+    def _changer_vue_suivi(self):
+        if self.suivie is not None:
+            self.yeux = not self.yeux
+            self._ecrire_suivi()
+
+    def _ecrire_suivi(self):
+        fourmi = self.suivie
+        if fourmi is None:
+            return
+        nom = NOMS_TYPES.get(type(fourmi).__name__, "une fourmi")
+        etats = []
+        if fourmi.bloquee:
+            etats.append("bloquée !")
+        if fourmi.a_nourriture:
+            etats.append("porte de la nourriture")
+        if fourmi.intoxication >= SEUIL_INTOXICATION:
+            etats.append(f"intoxiquée à {fourmi.intoxication * 100:.0f} %")
+        etat = f"  ({', '.join(etats)})" if etats else ""
+        vue = "derrière elle" if not self.yeux else "à travers ses yeux"
+        self.texte_suivi.setText(f"Suivi : {nom} de {fourmi.nid.nom_equipe}{etat}     "
+                                 f"vue {vue} (V)     même touche : une autre     Échap : arrêter")
+
+    def _suivre(self, duree):
+        """Place la caméra derrière la fourmi suivie (ou dans sa tête), en douceur."""
+        fourmi = self.suivie
+        if fourmi is None:
+            return
+        if not fourmi.est_vivante or fourmi not in self.fourmis:
+            # Morte ou disparue : une autre de la même équipe prend le relais
+            nids = self.app.graph.nids
+            if fourmi.nid in nids:
+                ancienne = self.suivie
+                self.suivie = None
+                self.suivre_equipe(nids.index(fourmi.nid))
+                if self.suivie is not None:
+                    self.texte_suivi.setText(self.texte_suivi.getText() + "     (la précédente est morte)")
+                    self.pose_suivie = None
+                    return
+                self.suivie = ancienne
+            self.arreter_suivi()
+            self.texte_suivi.setText(f"{fourmi.nid.nom_equipe} n'a plus de fourmi en vie.")
+            return
+        if self.pose_suivie is None:
+            return
+        x, y, z, cap = self.pose_suivie
+        render = self.base.render
+        a = math.radians(cap)
+        devant = render.getRelativeVector(self.monde, Vec3(-math.sin(a), math.cos(a), 0))
+        cap_scene = math.degrees(math.atan2(devant.y, devant.x))
+        p = render.getRelativePoint(self.monde, Point3(x, y, z))
+        corps = np.array([p.x, p.y, p.z])
+        if self.ancre is None:
+            camera = self.base.camera
+            regard = camera.getPos(render) + camera.getQuat(render).getForward() * 10
+            self.ancre = {
+                "point": Ressort(corps, TEMPS_POSITION),
+                "cap": Ressort(cap_scene, TEMPS_CAP),
+                "recul": Ressort(self.distance_suivi, TEMPS_LIBRE),
+                "camera": Ressort([*camera.getPos(render), *regard], TEMPS_ENVOL),
+            }
+        # Le point suivi rattrape vite la fourmi, le cap la suit lentement (elle tourne
+        # souvent, parfois d'un demi-tour) : la caméra passe dans son dos sans à-coups.
+        a = self.ancre
+        centre = a["point"].aller(corps, duree)
+        a["cap"].temps = TEMPS_CAP_YEUX if self.yeux else TEMPS_CAP
+        cap_lisse = float(a["cap"].valeur)
+        a["cap"].aller(cap_lisse + ecart_angle(cap_lisse, cap_scene), duree)
+        d = float(a["recul"].aller(self.distance_suivi, duree))
+        h = math.radians(float(a["cap"].valeur))
+        devant = np.array([math.cos(h), math.sin(h), 0.0])
+        haut = np.array([0.0, 0.0, 1.0])
+        taille = TAILLE_FOURMIS * 26  # la longueur d'une fourmi dans la scène
+        if self.yeux:
+            # Juste au-dessus de sa tête : on voit ses antennes et ce qui l'attend
+            position = centre + devant * taille * 0.3 + haut * taille * 0.6
+            vise = position + devant * taille * 6 - haut * taille * 1.3
+        else:
+            position = centre - devant * d * 0.85 + haut * d * 0.5
+            vise = centre + devant * d * 0.35 + haut * taille * 0.2
+        # Au début, la caméra vole vers la fourmi ; ensuite elle colle à sa place
+        self.envol = max(0.0, self.envol - duree)
+        a["camera"].temps = 0.04 + TEMPS_ENVOL * self.envol
+        camera = a["camera"].aller(np.concatenate([position, vise]), duree)
+        self.base.camera.setPos(render, Point3(*camera[:3]))
+        self.base.camera.lookAt(render, Point3(*camera[3:]))
+        self.champ.aller(CHAMP_YEUX if self.yeux else CHAMP_SUIVI, duree)
+        self.base.camLens.setNearFar(0.03 if self.yeux else 0.1, 3000)
+        self.base.camLens.setFov(float(self.champ.valeur))
 
     # ---------- La construction ----------
 
@@ -444,13 +745,16 @@ class Vue3D:
         else:
             self.attente_construction = 0.0
         self._commandes(duree)
+        self._lisser_camera(duree)
         self._mettre_a_jour_fourmis()
+        self._suivre(duree)
         self._mettre_a_jour_acide(duree)
         self.temps_textes += duree
         if self.temps_textes >= ACTUALISATION:
             self.temps_textes = 0.0
             self._mettre_a_jour_pheromones()
             self._mettre_a_jour_textes()
+            self._ecrire_suivi()
         for zone, eau in self.diorama.eaux:
             # Bleue quand le marécage est vide, olive presque plein, brun-rouge plein : comme en 2D
             teinte = C.couleur_eau(zone.taux_remplissage())
@@ -512,6 +816,8 @@ class Vue3D:
                 fourmi3d = self.fourmis[fourmi] = Fourmi3D(modele, self.couche_fourmis, fourmi.poid, TAILLE_FOURMIS)
             numero = app.numeros.get(fourmi, 0)
             x, y, z, cap = self._position(fourmi, numero)
+            if fourmi is self.suivie:
+                self.pose_suivie = (x, y, z, cap)
             vivante = fourmi.est_vivante
             roulis = 0.0
             if vivante and fourmi.intoxication >= SEUIL_INTOXICATION and not app._estompee(fourmi):
@@ -521,7 +827,7 @@ class Vue3D:
                 x, y, cap, app.compteur_images * VITESSE_PATTES + numero, vivante and fourmi.attente <= 0 and en_marche,
                 morte=not vivante, intoxication=fourmi.intoxication, charge=fourmi.a_nourriture,
                 acide=getattr(fourmi, "a_acide", True), abandon=fourmi.abandon, estompee=app._estompee(fourmi),
-                roulis=roulis,
+                roulis=roulis, bloquee=fourmi.bloquee,
             )
             fourmi3d.noeud.setZ(fourmi3d.noeud.getZ() + z)
         for fourmi in [f for f in self.fourmis if f not in presentes]:

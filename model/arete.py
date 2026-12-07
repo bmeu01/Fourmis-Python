@@ -50,6 +50,12 @@ class Arete(Racine):
         # {(nid, type de phéromone): Pheromone}
         self.pheromones = {}
 
+    def estAccessible(self, fourmi):
+        """Une fourmi morte dans le tunnel bloque le passage tant que son corps y reste."""
+        if self.cadavres:
+            return False
+        return super().estAccessible(fourmi)
+
     def get_autre_noeud(self, noeud):
         """Renvoie le noeud qui est à l'autre bout de l'arête."""
         if noeud is self.depart:

@@ -8,6 +8,10 @@ Comment elle vit :
 3. elle y va par le plus court chemin et y verse son acide ;
 4. elle recommence à patrouiller, et un nouveau temps au hasard démarre.
 
+Si elle ne peut pas attaquer (aucune cible qu'elle puisse atteindre, ou le
+chemin se bouche en route), elle n'insiste pas : elle patrouille et retente
+au prochain temps d'attente.
+
 Elle n'entre jamais dans une zone fleurie : ses pattes piétineraient les fleurs.
 
 Les guerrières n'attaquent donc pas toutes en même temps, ni au même endroit.
@@ -74,9 +78,23 @@ class Guerriere(Fourmis):
             if isinstance(f, Guerriere) and f is not self and f.est_vivante and f.cible
         }
 
+    def atteignables(self):
+        """Les noeuds qu'elle peut atteindre d'ici en ce moment (parcours en largeur)."""
+        vus = {self.position}
+        file = [self.position]
+        for noeud in file:  # la liste grandit pendant la boucle
+            for arete in noeud.aretes:
+                voisin = arete.get_autre_noeud(noeud)
+                if voisin not in vus and arete.estAccessible(self) and voisin.estAccessible(self):
+                    vus.add(voisin)
+                    file.append(voisin)
+        return vus
+
     def choisirCible(self, graph):
-        """Tire au hasard une cible libre. Si toutes sont prises, une cible quelconque."""
-        possibles = self.cibles_possibles(graph)
+        """Tire au hasard une cible libre et atteignable. Si toutes sont prises, une
+        cible atteignable quelconque ; s'il n'y en a aucune, pas de cible."""
+        atteignables = self.atteignables()
+        possibles = [n for n in self.cibles_possibles(graph) if n in atteignables]
         prises = self.cibles_prises(graph)
         libres = [n for n in possibles if n not in prises]
         choix = libres or possibles  # "or" prend "possibles" si "libres" est vide
@@ -114,6 +132,8 @@ class Guerriere(Fourmis):
                 self.choisirCible(graph)
             if self.cible is not None and self.deplacementDijkstra({self.cible}):
                 return
-            self.finirAttaque()  # aucune cible ou aucun chemin : elle réessaiera plus tard
+            # Aucune cible atteignable, ou le chemin s'est bouché en route : pas d'attaque
+            # cette fois, elle patrouille et retentera au prochain temps d'attente
+            self.finirAttaque()
 
         self.patrouiller()

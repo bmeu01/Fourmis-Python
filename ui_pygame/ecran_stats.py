@@ -1,13 +1,18 @@
-"""L'écran de statistiques : les fourmis et leurs phéromones face aux algorithmes.
+"""L'écran de statistiques : les fourmis trouvent-elles le bon chemin ?
 
-Pour l'équipe choisie, une ligne par source de nourriture compare :
-- les vrais allers des exploratrices (distance marchée, chemin retenu) ;
-- la piste de phéromones actuelle ;
-- le plus court chemin (Dijkstra), l'arbre couvrant minimal (Kruskal) et le
-  chemin le moins encombré (Dijkstra avec l'encombrement).
+Tout est compté en étapes : une étape, c'est un tunnel traversé. Pour l'équipe
+choisie et une source de nourriture, on compare :
+- les étapes vraiment faites par les exploratrices, du nid à la source, détours compris ;
+- le moins d'étapes possible (un parcours en largeur, Dijkstra où chaque tunnel coûte 1) ;
+- les étapes des chemins des autres algorithmes : plus court en distance (Dijkstra),
+  arbre couvrant minimal (Kruskal), moins encombré, et la piste de phéromones.
 
-En bas, un graphique montre la distance marchée aller après aller : on voit les
-fourmis apprendre. "Voir sur la carte" dessine les chemins sur le terrain.
+L'écran a trois parties :
+1. à gauche, les sources de nourriture, avec leur note d'efficacité ;
+2. en haut à droite, quatre chiffres clés et une phrase qui les explique ;
+3. en dessous, un graphique en barres (combien d'étapes pour chaque méthode)
+   puis la courbe d'apprentissage : les étapes de chaque aller, l'un après l'autre.
+"Voir sur la carte" dessine les chemins sur le terrain.
 """
 
 import math
@@ -18,57 +23,65 @@ from ui_pygame import couleurs as C
 from ui_pygame import widgets as W
 from ui_pygame.decor import couleur_equipe
 
-# Une couleur par chemin, la même dans le tableau, le graphique et sur la carte
+# Une couleur par chemin, la même dans les barres, la courbe et sur la carte
 COULEUR_FOURMIS = C.OR
 COULEUR_PISTE = (214, 140, 255)
+COULEUR_ETAPES = (120, 220, 140)
 COULEUR_COURT = (236, 236, 236)
 COULEUR_KRUSKAL = (92, 172, 255)
 COULEUR_ENCOMBRE = (255, 138, 60)
 LEGENDE = (
     ("Dernier aller des fourmis", COULEUR_FOURMIS),
     ("Piste de phéromones", COULEUR_PISTE),
+    ("Moins d'étapes (largeur)", COULEUR_ETAPES),
     ("Plus court (Dijkstra)", COULEUR_COURT),
     ("Arbre minimal (Kruskal)", COULEUR_KRUSKAL),
     ("Moins encombré", COULEUR_ENCOMBRE),
 )
 
 MARGE = 22
-HAUTEUR_LIGNE = 40
-HAUTEUR_GRAPHIQUE = 230
-DERNIERS_ALLERS = 20  # l'efficacité est calculée sur ces derniers allers
-# Les colonnes : (titre, sous-titre, début en part de la largeur utile)
-COLONNES = (
-    ("SOURCE", "reste", 0.0),
-    ("ALLERS", "", 0.12),
-    ("FOURMIS", "marché · chemin · meilleur", 0.19),
-    ("EFFICACITÉ", f"{DERNIERS_ALLERS} derniers", 0.39),
-    ("PISTE", "longueur · salles", 0.49),
-    ("PLUS COURT", "longueur · salles", 0.60),
-    ("KRUSKAL", "longueur · salles", 0.71),
-    ("MOINS ENCOMBRÉ", "longueur · salles · encombr.", 0.82),
-)
+DERNIERS_ALLERS = 20  # les moyennes et l'efficacité portent sur ces derniers allers
+LARGEUR_SOURCES = 300
+HAUTEUR_CARTE = 62
+HAUTEUR_BARRE = 27
+ROUGE, VERT = (225, 85, 60), (120, 205, 95)
+
+_polices = {}
+
+
+def grosse_police(taille):
+    if taille not in _polices:
+        _polices[taille] = pygame.font.SysFont("segoeui", taille, bold=True)
+    return _polices[taille]
 
 
 def nom_source(analyse, nourriture):
     return f"Source {analyse.nourritures.index(nourriture) + 1}"
 
 
-def texte_chemin(chemin):
-    if chemin is None:
+def nombre(valeur, decimales=1):
+    """7.25 donne "7,3" ; 5.0 donne "5"."""
+    if valeur is None:
         return "—"
-    return f"{chemin.longueur:.0f} · {chemin.nombre_noeuds}"
+    if abs(valeur - round(valeur)) < 0.05:
+        return str(round(valeur))
+    return f"{valeur:.{decimales}f}".replace(".", ",")
+
+
+def couleur_note(part):
+    return C.melanger(ROUGE, VERT, max(0.0, min(1.0, (part - 0.4) / 0.6)))
 
 
 class EcranStatistiques:
     """Recouvre la carte. La simulation continue de tourner derrière."""
 
     def __init__(self, app):
-        self.app = app  # pour le graphe, les polices, les icônes et l'analyse
+        self.app = app  # pour le graphe, les polices et l'analyse
         self.nid = app.graph.nids[0] if app.graph.nids else None
-        self.nourriture = None  # la ligne choisie
+        self.nourriture = None  # la source choisie
         self.rect = pygame.Rect(0, 0, 0, 0)
         self.onglets = []  # [(rect, nid)]
-        self.lignes = []  # [(rect, nourriture)]
+        self.lignes = []  # [(rect, nourriture)] : les cartes des sources
         self.btn_fermer = W.Bouton("Fermer", app._basculer_stats)
         self.btn_carte = W.Bouton("Voir sur la carte", self._voir_sur_la_carte, icone=W.picto_lecture)
         self.btn_carte.actif = lambda: self.nourriture is not None
@@ -87,6 +100,10 @@ class EcranStatistiques:
     def evenement(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_s):
             self.app._basculer_stats()
+        elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_UP, pygame.K_DOWN) and self.lignes:
+            sources = [n for _, n in self.lignes]
+            i = sources.index(self.nourriture) if self.nourriture in sources else 0
+            self.nourriture = sources[(i + (1 if ev.key == pygame.K_DOWN else -1)) % len(sources)]
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             for bouton in (self.btn_fermer, self.btn_carte):
                 if bouton.clic(ev.pos):
@@ -103,7 +120,8 @@ class EcranStatistiques:
     # ---------- Le dessin ----------
 
     def _texte(self, ecran, texte, police, couleur, **position):
-        image = self.app.polices[police].render(texte, True, couleur)
+        police = grosse_police(police) if isinstance(police, int) else self.app.polices[police]
+        image = police.render(texte, True, couleur)
         rect = image.get_rect(**position)
         ecran.blit(image, rect)
         return rect
@@ -112,11 +130,11 @@ class EcranStatistiques:
         analyse = self.app.analyse
         r = self.rect
         fond = pygame.Surface(r.size, pygame.SRCALPHA)
-        pygame.draw.rect(fond, (*C.PANNEAU, 246), fond.get_rect(), border_radius=16)
+        pygame.draw.rect(fond, (*C.PANNEAU, 248), fond.get_rect(), border_radius=16)
         ecran.blit(fond, r)
         pygame.draw.rect(ecran, C.BOUTON_ACTIF, r, 2, border_radius=16)
 
-        self._texte(ecran, "Statistiques des chemins", "titre", C.OR, topleft=(r.x + MARGE, r.y + 14))
+        self._texte(ecran, "Les fourmis trouvent-elles le bon chemin ?", "titre", C.OR, topleft=(r.x + MARGE, r.y + 14))
         souris = pygame.mouse.get_pos()
         for bouton in (self.btn_fermer, self.btn_carte):
             bouton.dessiner(ecran, self.app.polices, souris)
@@ -126,12 +144,28 @@ class EcranStatistiques:
             return
 
         y = self._dessiner_onglets(ecran, r.y + 58)
-        y = self._dessiner_resume(ecran, analyse, y + 8)
-        y = self._dessiner_tableau(ecran, analyse, y + 10)
-        bas = pygame.Rect(r.x + MARGE, max(y + 12, r.bottom - HAUTEUR_GRAPHIQUE - MARGE), r.w - 2 * MARGE, 0)
-        bas.h = r.bottom - MARGE - bas.y
-        if bas.h > 90:
-            self._dessiner_graphique(ecran, analyse, bas)
+        self._texte(ecran, "Une étape = un tunnel traversé. On compte les étapes des exploratrices du nid "
+                    "jusqu'à la nourriture (détours compris) et on les compare au meilleur chemin possible.",
+                    "aide", C.TEXTE_DOUX, topleft=(r.x + MARGE, y + 10))
+        haut = y + 36
+        comparaisons = sorted(analyse.comparaisons[self.nid], key=lambda c: -c.nombre_trajets)
+        if self.nourriture not in [c.nourriture for c in comparaisons]:
+            self.nourriture = None
+        if self.nourriture is None and comparaisons:
+            self.nourriture = comparaisons[0].nourriture
+        gauche = pygame.Rect(r.x + MARGE, haut, LARGEUR_SOURCES, r.bottom - MARGE - haut)
+        self._dessiner_sources(ecran, analyse, comparaisons, gauche)
+        droite = pygame.Rect(gauche.right + 18, haut, r.right - MARGE - gauche.right - 18, gauche.h)
+        choisie = next((c for c in comparaisons if c.nourriture is self.nourriture), None)
+        if choisie is None:
+            self._texte(ecran, "Aucune source de nourriture sur cette carte.", "bouton", C.TEXTE_DOUX,
+                        center=droite.center)
+            return
+        y = self._dessiner_chiffres(ecran, analyse, choisie, droite)
+        y = self._dessiner_barres(ecran, choisie, pygame.Rect(droite.x, y + 10, droite.w, 0))
+        courbe = pygame.Rect(droite.x, y + 12, droite.w, droite.bottom - y - 12)
+        if courbe.h > 110:
+            self._dessiner_courbe(ecran, choisie, courbe)
 
     def _dessiner_onglets(self, ecran, y):
         self.onglets = []
@@ -150,134 +184,186 @@ class EcranStatistiques:
             x += largeur + 8
         return y + 34
 
-    def _dessiner_resume(self, ecran, analyse, y):
-        reseau = analyse.reseaux.get(self.nid, set())
-        longueur = sum(a.longueur for a in reseau)
-        piste, cible = analyse.pistes.get(self.nid, (None, None))
-        morceaux = [
-            f"Réseau de phéromones : {len(reseau)} galeries, longueur {longueur:.0f}",
-            f"Arbre couvrant minimal (Kruskal) : {len(analyse.arbre)} galeries, longueur {analyse.longueur_arbre:.0f}",
-        ]
-        if piste is not None:
-            morceaux.append(f"La piste mène à la {nom_source(analyse, cible)} ({piste.longueur:.0f})")
-        else:
-            morceaux.append("Pas encore de piste complète")
-        self._texte(ecran, "     ·     ".join(morceaux), "aide", C.TEXTE_DOUX, topleft=(self.rect.x + MARGE, y))
-        return y + 18
+    # ---------- 1. Les sources ----------
 
-    def _dessiner_tableau(self, ecran, analyse, y):
-        r = self.rect
-        utile = r.w - 2 * MARGE
-        colonne = lambda i: r.x + MARGE + COLONNES[i][2] * utile
-        for i, (titre, sous_titre, _) in enumerate(COLONNES):
-            self._texte(ecran, titre, "section", C.TEXTE_DOUX, topleft=(colonne(i), y))
-            if sous_titre:
-                self._texte(ecran, sous_titre, "aide", C.TEXTE_INACTIF, topleft=(colonne(i), y + 16))
-        y += 36
-        pygame.draw.line(ecran, C.PANNEAU_CLAIR, (r.x + MARGE, y), (r.right - MARGE, y), 1)
-
-        # Les sources les plus visitées d'abord
-        comparaisons = sorted(analyse.comparaisons[self.nid], key=lambda c: -c.nombre_trajets)
-        if self.nourriture is None and comparaisons and comparaisons[0].nombre_trajets:
-            self.nourriture = comparaisons[0].nourriture
-        place = r.bottom - HAUTEUR_GRAPHIQUE - MARGE - 12 - y
-        nombre = max(1, min(len(comparaisons), place // HAUTEUR_LIGNE))
+    def _dessiner_sources(self, ecran, analyse, comparaisons, zone):
+        self._texte(ecran, "SOURCES DE NOURRITURE", "section", C.TEXTE_DOUX, topleft=(zone.x, zone.y))
+        self._texte(ecran, "↑ ↓ ou clic pour choisir", "aide", C.TEXTE_INACTIF, topright=(zone.right, zone.y + 1))
+        y = zone.y + 22
         self.lignes = []
         souris = pygame.mouse.get_pos()
-        for c in comparaisons[:nombre]:
-            ligne = pygame.Rect(r.x + 10, y + 2, r.w - 20, HAUTEUR_LIGNE - 2)
-            if c.nourriture is self.nourriture:
-                pygame.draw.rect(ecran, C.melanger(C.PANNEAU, C.BOUTON_ACTIF, 0.25), ligne, border_radius=8)
-            elif ligne.collidepoint(souris):
-                pygame.draw.rect(ecran, C.PANNEAU_CLAIR, ligne, border_radius=8)
-            self.lignes.append((ligne, c.nourriture))
-            milieu = ligne.centery
-            pale = C.TEXTE if c.nombre_trajets else C.TEXTE_INACTIF
-
-            self._texte(ecran, nom_source(analyse, c.nourriture), "gras", pale, midleft=(colonne(0), milieu - 1))
-            self._texte(ecran, str(c.nourriture.quantite), "aide", C.TEXTE_DOUX, midleft=(colonne(0) + 88, milieu))
-            self._texte(ecran, str(c.nombre_trajets), "gras", pale, midleft=(colonne(1), milieu))
+        for rang, c in enumerate(comparaisons):
+            if y + HAUTEUR_CARTE > zone.bottom:
+                reste = len(comparaisons) - rang
+                self._texte(ecran, f"+ {reste} autre{'s' if reste > 1 else ''}", "aide", C.TEXTE_INACTIF,
+                            topleft=(zone.x + 4, y))
+                break
+            carte = pygame.Rect(zone.x, y, zone.w, HAUTEUR_CARTE - 8)
+            choisie = c.nourriture is self.nourriture
+            fond = C.melanger(C.PANNEAU, C.BOUTON_ACTIF, 0.28) if choisie else C.PANNEAU_CLAIR
+            if not choisie and carte.collidepoint(souris):
+                fond = C.melanger(C.PANNEAU_CLAIR, C.BOUTON_ACTIF, 0.12)
+            pygame.draw.rect(ecran, fond, carte, border_radius=10)
+            if choisie:
+                pygame.draw.rect(ecran, C.OR, carte, 2, border_radius=10)
+            self.lignes.append((carte, c.nourriture))
+            actif = C.TEXTE if c.nombre_trajets else C.TEXTE_INACTIF
+            self._texte(ecran, nom_source(analyse, c.nourriture), "gras", actif, topleft=(carte.x + 12, carte.y + 7))
+            self._texte(ecran, f"reste {c.nourriture.quantite}", "aide", C.TEXTE_DOUX,
+                        topleft=(carte.x + 92, carte.y + 10))
             if c.nombre_trajets:
-                meilleur = c.meilleur_trajet()
-                texte = f"{c.moyenne('distance_marchee'):.0f} · {c.moyenne('longueur'):.0f} · {meilleur.longueur:.0f}"
-                self._texte(ecran, texte, "bouton", COULEUR_FOURMIS, midleft=(colonne(2), milieu))
-                efficacite = c.efficacite(DERNIERS_ALLERS)
-                if efficacite is not None:
-                    self._jauge(ecran, colonne(3), milieu, efficacite)
+                details = f"{c.nombre_trajets} allers  ·  {nombre(c.moyenne('etapes', DERNIERS_ALLERS))} étapes en moyenne"
             else:
-                self._texte(ecran, "pas encore d'aller", "aide", C.TEXTE_INACTIF, midleft=(colonne(2), milieu))
-            self._texte(ecran, texte_chemin(c.piste), "bouton", COULEUR_PISTE, midleft=(colonne(4), milieu))
-            self._texte(ecran, texte_chemin(c.plus_court), "bouton", COULEUR_COURT, midleft=(colonne(5), milieu))
-            self._texte(ecran, texte_chemin(c.kruskal), "bouton", COULEUR_KRUSKAL, midleft=(colonne(6), milieu))
-            texte = texte_chemin(c.moins_encombre)
-            if c.moins_encombre is not None:
-                texte += f" · {c.moins_encombre.encombrement() * 100:.1f} %"
-            self._texte(ecran, texte, "bouton", COULEUR_ENCOMBRE, midleft=(colonne(7), milieu))
-            y += HAUTEUR_LIGNE
-        if len(comparaisons) > nombre:
-            self._texte(ecran, f"+ {len(comparaisons) - nombre} sources jamais atteintes", "aide", C.TEXTE_INACTIF,
-                        topleft=(r.x + MARGE, y + 2))
-            y += 16
+                details = "pas encore atteinte"
+            self._texte(ecran, details, "aide", C.TEXTE_DOUX if c.nombre_trajets else C.TEXTE_INACTIF,
+                        topleft=(carte.x + 12, carte.y + 31))
+            note = c.efficacite_etapes(DERNIERS_ALLERS)
+            if note is not None:
+                pastille = pygame.Rect(0, 0, 58, 26)
+                pastille.midright = (carte.right - 10, carte.centery)
+                pygame.draw.rect(ecran, C.sombre(couleur_note(note), 0.25), pastille, border_radius=13)
+                self._texte(ecran, f"{note * 100:.0f} %", "gras", C.NOIR, center=pastille.center)
+            y += HAUTEUR_CARTE
+
+    # ---------- 2. Les chiffres clés ----------
+
+    def _dessiner_chiffres(self, ecran, analyse, c, zone):
+        source = nom_source(analyse, c.nourriture)
+        self._texte(ecran, f"{self.nid.nom_equipe} : du nid à la {source}", "gras", C.TEXTE, topleft=(zone.x, zone.y))
+        faites = c.moyenne("etapes", DERNIERS_ALLERS)
+        minimum = c.moins_etapes.etapes if c.moins_etapes is not None else None
+        note = c.efficacite_etapes(DERNIERS_ALLERS)
+        meilleur = min((t.etapes for t in c.trajets), default=None)
+        cases = (
+            ("Étapes des fourmis", nombre(faites), f"moyenne des {DERNIERS_ALLERS} derniers allers", COULEUR_FOURMIS),
+            ("Le moins possible", nombre(minimum), "chemin avec le moins de tunnels", COULEUR_ETAPES),
+            ("Efficacité", "—" if note is None else f"{note * 100:.0f} %", "100 % = aucune étape de trop",
+             C.TEXTE if note is None else couleur_note(note)),
+            ("Allers mesurés", str(c.nombre_trajets), f"meilleur aller : {nombre(meilleur)} étapes", C.TEXTE),
+        )
+        y = zone.y + 26
+        largeur = (zone.w - 3 * 10) / 4
+        for i, (titre, valeur, legende, couleur) in enumerate(cases):
+            case = pygame.Rect(zone.x + i * (largeur + 10), y, largeur, 92)
+            pygame.draw.rect(ecran, C.PANNEAU_CLAIR, case, border_radius=12)
+            self._texte(ecran, titre.upper(), "section", C.TEXTE_DOUX, topleft=(case.x + 14, case.y + 9))
+            self._texte(ecran, valeur, 34, couleur, topleft=(case.x + 12, case.y + 24))
+            self._texte(ecran, legende, "aide", C.TEXTE_INACTIF, topleft=(case.x + 14, case.y + 69))
+        y += 92 + 10
+        # La phrase qui dit tout
+        if faites is None:
+            phrase = "Aucune exploratrice n'a encore atteint cette source : pas encore de mesure."
+        elif minimum is None:
+            phrase = "Cette source n'est reliée au nid par aucun chemin."
+        elif faites - minimum < 0.3:
+            phrase = f"Les fourmis prennent déjà un chemin parmi les plus directs : {nombre(faites)} étapes, " \
+                     f"le minimum est {minimum}."
+        else:
+            phrase = f"En moyenne, une exploratrice fait {nombre(faites - minimum)} étape(s) de trop par aller " \
+                     f"({nombre(faites)} au lieu de {minimum}) : ce sont ses détours et ses hésitations."
+        self._texte(ecran, phrase, "bouton", C.TEXTE, topleft=(zone.x, y))
+        return y + 24
+
+    # ---------- 3. Les barres ----------
+
+    def _dessiner_barres(self, ecran, c, zone):
+        self._texte(ecran, "COMBIEN D'ÉTAPES POUR ALLER DU NID À LA SOURCE ?", "section", C.TEXTE_DOUX,
+                    topleft=(zone.x, zone.y))
+        lignes = [
+            ("Fourmis : moyenne des derniers allers", c.moyenne("etapes", DERNIERS_ALLERS), None, COULEUR_FOURMIS,
+             "détours compris"),
+            ("Fourmis : sans les boucles", c.moyenne("etapes_chemin", DERNIERS_ALLERS),
+             c.moyenne("longueur", DERNIERS_ALLERS), C.clair(COULEUR_FOURMIS, 0.45), "le chemin qu'elles retiennent"),
+            ("Piste de phéromones", *self._mesures(c.piste), COULEUR_PISTE, "en suivant l'odeur la plus forte"),
+            ("Moins d'étapes (largeur)", *self._mesures(c.moins_etapes), COULEUR_ETAPES, "la référence"),
+            ("Plus court en distance (Dijkstra)", *self._mesures(c.plus_court), COULEUR_COURT, ""),
+            ("Arbre couvrant minimal (Kruskal)", *self._mesures(c.kruskal), COULEUR_KRUSKAL, ""),
+            ("Moins encombré (Dijkstra)", *self._mesures(c.moins_encombre), COULEUR_ENCOMBRE, "celui des voleuses"),
+        ]
+        if not c.trajets:
+            lignes = lignes[2:]
+        valeurs = [v for _, v, _, _, _ in lignes if v is not None]
+        maximum = max(valeurs + [1])
+        etiquettes = 250
+        x0 = zone.x + etiquettes
+        place = zone.w - etiquettes - 330
+        y = zone.y + 22
+        for texte, valeur, longueur, couleur, note in lignes:
+            milieu = y + HAUTEUR_BARRE // 2
+            self._texte(ecran, texte, "bouton", C.TEXTE, midleft=(zone.x, milieu))
+            fond = pygame.Rect(x0, milieu - 8, place, 16)
+            pygame.draw.rect(ecran, C.melanger(C.PANNEAU, (0, 0, 0), 0.3), fond, border_radius=8)
+            if valeur is None:
+                self._texte(ecran, "pas de chemin", "aide", C.TEXTE_INACTIF, midleft=(x0 + 10, milieu))
+            else:
+                barre = pygame.Rect(x0, milieu - 8, max(8, place * valeur / maximum), 16)
+                pygame.draw.rect(ecran, couleur, barre, border_radius=8)
+                rect = self._texte(ecran, f"{nombre(valeur)} étapes", "gras", couleur, midleft=(fond.right + 10, milieu))
+                morceaux = ([f"longueur {longueur:.0f}"] if longueur is not None else []) + ([note] if note else [])
+                self._texte(ecran, "  ·  ".join(morceaux), "aide", C.TEXTE_INACTIF, midleft=(rect.right + 8, milieu + 1))
+            y += HAUTEUR_BARRE
         return y
 
-    def _jauge(self, ecran, x, milieu, part):
-        rect = pygame.Rect(x, milieu - 6, 58, 12)
-        pygame.draw.rect(ecran, C.sombre(C.BOUTON, 0.4), rect, border_radius=6)
-        couleur = C.melanger((220, 80, 60), (120, 200, 90), part)
-        pygame.draw.rect(ecran, couleur, (x, rect.y, max(6, rect.w * part), rect.h), border_radius=6)
-        self._texte(ecran, f"{part * 100:.0f} %", "bouton", C.TEXTE, midleft=(rect.right + 6, milieu))
+    @staticmethod
+    def _mesures(chemin):
+        if chemin is None:
+            return None, None
+        return chemin.etapes, chemin.longueur
 
-    def _dessiner_graphique(self, ecran, analyse, zone):
-        comparaison = next((c for c in analyse.comparaisons[self.nid] if c.nourriture is self.nourriture), None)
+    # ---------- 4. La courbe d'apprentissage ----------
+
+    def _dessiner_courbe(self, ecran, c, zone):
         pygame.draw.rect(ecran, C.melanger(C.PANNEAU, (0, 0, 0), 0.3), zone, border_radius=12)
-        if comparaison is None:
-            self._texte(ecran, "Choisissez une source dans le tableau.", "bouton", C.TEXTE_DOUX, center=zone.center)
-            return
-        titre = f"{nom_source(analyse, comparaison.nourriture)} : distance marchée à chaque aller"
-        self._texte(ecran, titre, "gras", C.TEXTE, topleft=(zone.x + 14, zone.y + 10))
-
-        # La légende des lignes, en haut à droite
+        self._texte(ecran, "Les fourmis apprennent-elles ? Les étapes de chaque aller, du premier au dernier",
+                    "gras", C.TEXTE, topleft=(zone.x + 14, zone.y + 10))
         x = zone.right - 14
-        for texte, couleur in reversed((("aller", COULEUR_FOURMIS), ("moyenne glissante", C.clair(COULEUR_FOURMIS, 0.5)),
-                                        ("plus court", COULEUR_COURT), ("Kruskal", COULEUR_KRUSKAL), ("moins encombré", COULEUR_ENCOMBRE))):
-            rect = self._texte(ecran, texte, "aide", C.TEXTE_DOUX, topright=(x, zone.y + 13))
+        for texte, couleur in reversed((("un aller", C.sombre(COULEUR_FOURMIS, 0.1)),
+                                        ("moyenne sur 10 allers", C.clair(COULEUR_FOURMIS, 0.5)),
+                                        ("le moins possible", COULEUR_ETAPES))):
+            rect = self._texte(ecran, texte, "aide", C.TEXTE_DOUX, topright=(x, zone.y + 36))
             pygame.draw.line(ecran, couleur, (rect.x - 22, rect.centery), (rect.x - 6, rect.centery), 3)
             x = rect.x - 34
 
-        trace = pygame.Rect(zone.x + 52, zone.y + 40, zone.w - 70, zone.h - 64)
-        trajets = comparaison.trajets
-        references = [(ch.longueur, couleur) for ch, couleur in ((comparaison.plus_court, COULEUR_COURT),
-                      (comparaison.kruskal, COULEUR_KRUSKAL), (comparaison.moins_encombre, COULEUR_ENCOMBRE)) if ch is not None]
-        haut = max([t.distance_marchee for t in trajets] + [l for l, _ in references] + [1])
-        haut = math.ceil(haut * 1.1 / 10) * 10
-        y_de = lambda valeur: trace.bottom - valeur / haut * trace.h
+        trace = pygame.Rect(zone.x + 46, zone.y + 58, zone.w - 64, zone.h - 82)
+        trajets = c.trajets
+        minimum = c.moins_etapes.etapes if c.moins_etapes is not None else None
+        # Quelques allers très longs écraseraient la courbe : l'axe s'arrête au-dessus
+        # de 90 % des allers, les autres sont posés en haut avec une flèche.
+        valeurs = sorted(t.etapes for t in trajets)
+        courant = valeurs[int(0.9 * (len(valeurs) - 1))] if valeurs else 0
+        haut = math.ceil(max(courant * 1.3, (minimum or 0) * 1.5, 4))
+        y_de = lambda valeur: trace.bottom - min(valeur, haut) / haut * trace.h
 
-        # Les graduations
-        for k in range(5):
-            valeur = haut * k / 4
+        graduation = max(1, math.ceil(haut / 5))
+        for valeur in range(0, haut + 1, graduation):
             y = y_de(valeur)
             pygame.draw.line(ecran, C.PANNEAU_CLAIR, (trace.x, y), (trace.right, y), 1)
-            self._texte(ecran, f"{valeur:.0f}", "aide", C.TEXTE_INACTIF, midright=(trace.x - 8, y))
-        self._texte(ecran, "allers successifs →", "aide", C.TEXTE_INACTIF, topright=(trace.right, trace.bottom + 4))
-
-        for longueur, couleur in references:
-            y = y_de(longueur)
+            self._texte(ecran, str(valeur), "aide", C.TEXTE_INACTIF, midright=(trace.x - 8, y))
+        self._texte(ecran, "étapes", "aide", C.TEXTE_INACTIF, topleft=(zone.x + 14, zone.y + 36))
+        self._texte(ecran, f"allers successifs → ({len(trajets)})", "aide", C.TEXTE_INACTIF,
+                    topright=(trace.right, trace.bottom + 4))
+        if minimum is not None:
+            y = y_de(minimum)
             for x in range(trace.x, trace.right, 14):  # en pointillés
-                pygame.draw.line(ecran, couleur, (x, y), (min(x + 8, trace.right), y), 2)
+                pygame.draw.line(ecran, COULEUR_ETAPES, (x, y), (min(x + 8, trace.right), y), 2)
         if not trajets:
             self._texte(ecran, "Aucun aller pour l'instant", "bouton", C.TEXTE_DOUX, center=trace.center)
             return
 
-        pas = trace.w / max(1, len(trajets) - 1) if len(trajets) > 1 else 0
+        pas = trace.w / max(1, len(trajets) - 1)
         x_de = lambda i: trace.x + i * pas if len(trajets) > 1 else trace.centerx
         for i, t in enumerate(trajets):
-            pygame.draw.circle(ecran, C.sombre(COULEUR_FOURMIS, 0.15), (x_de(i), y_de(t.distance_marchee)), 3)
-        # La moyenne glissante sur 10 allers montre la tendance
-        if len(trajets) >= 2:
+            x, y = x_de(i), y_de(t.etapes)
+            if t.etapes > haut:  # hors de l'échelle
+                pygame.draw.polygon(ecran, C.sombre(COULEUR_FOURMIS, 0.1), [(x - 5, y + 4), (x + 5, y + 4), (x, y - 5)])
+                self._texte(ecran, str(t.etapes), "aide", C.TEXTE_DOUX, midbottom=(x, y - 6))
+            else:
+                pygame.draw.circle(ecran, C.sombre(COULEUR_FOURMIS, 0.1), (x, y), 3)
+        if len(trajets) >= 2:  # la moyenne glissante montre la tendance
             points = []
             for i in range(len(trajets)):
                 fenetre = trajets[max(0, i - 9): i + 1]
-                points.append((x_de(i), y_de(sum(t.distance_marchee for t in fenetre) / len(fenetre))))
+                points.append((x_de(i), y_de(sum(t.etapes for t in fenetre) / len(fenetre))))
             pygame.draw.lines(ecran, C.clair(COULEUR_FOURMIS, 0.5), False, points, 3)
 
 

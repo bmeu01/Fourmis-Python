@@ -22,6 +22,7 @@ import random
 from panda3d.core import NodePath, TransparencyAttrib
 
 from model.enums import TypeFourmi
+from ui_3d.maillages import materiau
 from ui_3d.formes import baton, boite, cylindre, sphere
 from ui_pygame.couleurs import clair, melanger, sombre
 
@@ -255,6 +256,32 @@ def construire(type_fourmi, couleur):
     return racine
 
 
+_exclamation = None
+
+
+def exclamation():
+    """Un point d'exclamation dans un disque jaune, fait une fois et partagé par toutes."""
+    global _exclamation
+    if _exclamation is None:
+        _exclamation = NodePath("exclamation")
+        disque = cylindre((255, 204, 40), 0.55, 0.08, 22)
+        disque.setP(90)  # debout, face à la caméra (le support est un panneau qui la regarde)
+        disque.setY(0.04)
+        disque.setMaterial(materiau(0.6, emission=(0.95, 0.72, 0.08)), 2)  # il brille : on le voit de loin
+        disque.reparentTo(_exclamation)
+        contour = cylindre((110, 55, 0), 0.62, 0.06, 22)
+        contour.setP(90)
+        contour.setY(0.06)
+        contour.reparentTo(_exclamation)
+        barre = boite((55, 22, 0), 0.15, 0.2, 0.46)
+        barre.setPos(0, 0, -0.1)
+        barre.reparentTo(_exclamation)
+        point = sphere((55, 22, 0), 0.09, 10)
+        point.setPos(0, 0, -0.28)
+        point.reparentTo(_exclamation)
+    return _exclamation
+
+
 def angle_patte(phase, rang, cote):
     """Les pattes avancent par trépied : avant et arrière d'un côté avec le milieu de l'autre.
     La phase fait un pas complet de 0 à 4, comme les 4 images de la 2D."""
@@ -311,14 +338,27 @@ class Fourmi3D:
         self.graine, self.sac, self.glande, self.equipement = (
             NodePath() if modele.pieces[nom].isEmpty() else modele.pieces[nom].copyTo(self.noeud) for nom in PIECES)
         self.etat = None
+        self.alerte = None  # le point d'exclamation, fait la première fois qu'elle est bloquée
 
-    def placer(self, x, y, cap, phase, marche, morte, intoxication, charge, acide, abandon, estompee, roulis=0.0):
+    def placer(self, x, y, cap, phase, marche, morte, intoxication, charge, acide, abandon, estompee, roulis=0.0,
+               bloquee=False):
         if morte:
             self.noeud.setPosHpr(x, y, 1.0 * self.echelle, cap, 0, 180)  # sur le dos
             image = 0
         else:
             self.noeud.setPosHpr(x, y, 0, cap, 0, roulis)  # roulis : une fourmi intoxiquée titube
             image = int(phase * NB_IMAGES / 4) % NB_IMAGES if marche else 0
+        if bloquee and not morte and not estompee:
+            if self.alerte is None:
+                self.alerte = self.noeud.attachNewNode("alerte")
+                exclamation().instanceTo(self.alerte)
+                self.alerte.setBillboardPointEye()  # toujours tourné vers la caméra
+                self.alerte.setScale(1.7)
+                self.alerte.setColorScaleOff(10)  # ni la couleur du poison ni l'estompage
+            self.alerte.show()
+            self.alerte.setZ(2.3 + 0.35 * abs(math.sin(phase * 0.9)))  # il sautille
+        elif self.alerte is not None and not self.alerte.isHidden():
+            self.alerte.hide()
         if image != self.image:
             self.images[self.image].hide()
             self.images[image].show()

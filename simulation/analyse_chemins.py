@@ -4,6 +4,7 @@ Pour une équipe et une source de nourriture :
 - les fourmis : les vrais allers des exploratrices, guidées par les phéromones ;
 - la piste : le chemin qu'on obtient en suivant, depuis le nid, la phéromone
   "nourriture" la plus forte de l'équipe ;
+- le moins d'étapes : Dijkstra où chaque tunnel coûte 1 (un parcours en largeur) ;
 - le plus court chemin : Dijkstra sur la longueur des tunnels ;
 - Kruskal : le chemin dans l'arbre couvrant de poids minimal ;
 - le moins encombré : Dijkstra avec le coût longueur x (1 + 3 x occupation),
@@ -15,6 +16,11 @@ from itertools import count
 
 from model.enums import TypePheromone
 from model.fourmis import cout_encombrement, cout_longueur
+
+
+def cout_etape(arete, voisin):
+    """Moins d'étapes : chaque tunnel coûte 1, quelle que soit sa longueur."""
+    return 1
 
 
 class Chemin:
@@ -31,6 +37,11 @@ class Chemin:
     @property
     def nombre_noeuds(self):
         return len(self.noeuds)
+
+    @property
+    def etapes(self):
+        """Le nombre de tunnels traversés."""
+        return len(self.noeuds) - 1
 
     def encombrement(self):
         """Occupation moyenne des salles et tunnels traversés, de 0 à 1.
@@ -162,6 +173,7 @@ class Comparaison:
         self.nourriture = nourriture
         self.trajets = list(nid.stats.trajets.get(nourriture, []))
         self.plus_court = dijkstra(nid, nourriture, cout_longueur)
+        self.moins_etapes = dijkstra(nid, nourriture, cout_etape)
         self.moins_encombre = dijkstra(nid, nourriture, cout_encombrement)
         self.kruskal = chemin_dans_arbre(arbre, nid, nourriture)
         self.piste = piste  # le Chemin de la piste, s'il mène à cette nourriture
@@ -178,6 +190,17 @@ class Comparaison:
 
     def meilleur_trajet(self):
         return min(self.trajets, key=lambda t: t.longueur, default=None)
+
+    def efficacite_etapes(self, derniers=20):
+        """Étapes du meilleur chemin possible / étapes vraiment faites, sur les derniers allers.
+
+        100 % : les fourmis prennent un chemin avec le moins d'étapes possible.
+        50 % : elles font deux fois trop d'étapes (détours compris).
+        """
+        faites = self.moyenne("etapes", derniers)
+        if not faites or self.moins_etapes is None:
+            return None
+        return min(1.0, self.moins_etapes.etapes / faites)
 
     def efficacite(self, derniers=20):
         """Plus court chemin / distance vraiment marchée, sur les derniers allers.

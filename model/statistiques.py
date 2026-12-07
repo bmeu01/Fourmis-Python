@@ -12,8 +12,11 @@ class Trajet:
     chemin sans les boucles, celui qu'elle reprendra pour rentrer.
     """
 
-    def __init__(self, distance_marchee, duree, noeuds, longueur):
+    def __init__(self, distance_marchee, duree, noeuds, longueur, etapes=None):
         self.distance_marchee = distance_marchee
+        # Étapes : les tunnels traversés, détours compris (un tunnel = une étape)
+        self.etapes = len(noeuds) - 1 if etapes is None else etapes
+        self.etapes_chemin = len(noeuds) - 1  # celles du chemin sans boucle
         self.duree = duree  # secondes depuis la sortie du nid
         self.noeuds = noeuds
         self.longueur = longueur  # longueur du chemin sans boucle

@@ -70,6 +70,7 @@ class Fourmis:
         self.intoxication = 0.0  # de 0 à 1
         self.energie = ENERGIE_MAX  # à zéro, la fourmi meurt de faim
         self.a_nourriture = False
+        self.bloquee = False  # True quand elle voudrait avancer mais ne peut pas (point d'exclamation)
 
         nid.ajouterFourmisDansRacine(self)  # elle naît dans son nid
 
@@ -82,6 +83,7 @@ class Fourmis:
         self.position.retirerFourmisDansRacine(self)
         self.position = lieu
         lieu.ajouterFourmisDansRacine(self)
+        self.bloquee = False
 
     # ---------- La santé ----------
 
@@ -96,8 +98,12 @@ class Fourmis:
         stats = self.nid.stats
         stats.mortes[self.type_fourmi] += 1
         stats.causes[cause] += 1
-        # Une fourmi morte ne prend plus de place dans le noeud ou l'arête
+        # Elle quitte la liste des vivantes, mais son corps reste là DUREE_AGONIE secondes :
+        # dans une salle il prend encore sa place, dans un tunnel il bloque le passage
         self.position.retirerFourmisDansRacine(self)
+        self.position.cadavres.append(self)
+        self.position.mettreAJourOccupation()
+        self.bloquee = False
 
     def subirAcide(self, duree):
         """Intoxique la fourmi selon le lieu où elle passe "duree" secondes."""
@@ -185,6 +191,8 @@ class Fourmis:
         aretes = self.aretesPraticables()
         if aretes:
             self.sEngager(random.choice(aretes))
+        else:
+            self.bloquee = True
 
     def aretesPraticables(self):
         """Renvoie les arêtes qui partent d'ici vers un lieu supportable.
@@ -210,6 +218,7 @@ class Fourmis:
             self.sEngager(random.choice(choix))
         else:
             self.attente = 1.0  # coincée : elle regarde de nouveau dans une seconde
+            self.bloquee = True
 
     def sEngager(self, arete):
         self.energie -= arete.longueur  # marcher coûte de l'énergie
@@ -227,7 +236,9 @@ class Fourmis:
             # L'arête est à double sens : la fourmi fait demi-tour et repart à pied
             self.noeud_origine = destination
             self.progression = 0.0
-        # Dans le dernier cas, la fourmi attend sur l'arête
+            self.bloquee = False
+        else:
+            self.bloquee = True  # sens unique : elle attend sur l'arête que le noeud se libère
 
     def deplacementDijkstra(self, objectifs, cout=cout_longueur):
         """Prend la première arête du meilleur chemin vers un des objectifs.
@@ -270,3 +281,4 @@ class Fourmis:
         """Avance vers le nid. Une fois arrivée, ou bloquée, la fourmi patiente."""
         if not self.deplacementDijkstra({self.nid}):
             self.attente = 1.0  # elle regarde de nouveau dans une seconde
+            self.bloquee = self.position is not self.nid  # arrivée, elle se repose ; sinon, coincée

@@ -22,10 +22,11 @@ from ui_pygame import widgets as W
 from ui_pygame.decor import Terrain, bornes, couleur_equipe
 from ui_pygame.dessin import texte_ombre
 from simulation.analyse_chemins import Analyse, Chemin
-from ui_pygame.ecran_stats import (COULEUR_COURT, COULEUR_ENCOMBRE, COULEUR_FOURMIS, COULEUR_KRUSKAL,
-                                   COULEUR_PISTE, EcranStatistiques, dessiner_chemins, dessiner_legende, nom_source)
+from ui_pygame.ecran_stats import (COULEUR_COURT, COULEUR_ENCOMBRE, COULEUR_ETAPES, COULEUR_FOURMIS,
+                                   COULEUR_KRUSKAL, COULEUR_PISTE, EcranStatistiques, dessiner_chemins, dessiner_legende, nom_source)
 from ui_pygame.effets import Effets
 from ui_pygame.fenetre_bilan import FenetreBilan
+from ui_pygame.legende import Legende
 from ui_pygame.sprites import NIVEAUX_INTOXICATION, Etat, MemoireSprites, echelle_de
 
 IMAGES_PAR_SECONDE = 60
@@ -82,6 +83,7 @@ RACCOURCIS = (
     "Espace : pause    N : un pas    A : acide",
     "Entrée : lancer / arrêter    B : bilan    C : continuer",
     "S : statistiques    V : cacher les chemins",
+    "L : légende des couleurs",
     "1 à 5 : mettre en avant    0 : tout montrer",
 )
 GRIS_ABANDON = (128, 122, 116)  # les fourmis d'une équipe perdue pâlissent
@@ -179,6 +181,7 @@ class Application:
         self.compteur_images = 0
         self.fenetre_bilan = None  # la fenêtre de fin, quand elle est ouverte
         self.dernier_bilan = None  # pour la rouvrir avec la touche B
+        self.exclamations = {}  # {taille: image du point d'exclamation des fourmis bloquées}
         self.en_avant = set()  # les nids des équipes mises en avant (vide : toutes)
         self.rects_equipes = []  # [(rectangle cliquable, nid)] du panneau
         self.estompees = {}  # {image de fourmi: la même, transparente}
@@ -189,6 +192,7 @@ class Application:
         self.vue3d = None  # la fenêtre 3D (Panda3D), quand elle est ouverte
 
         self.polices = polices or creer_polices()
+        self.legende = Legende(self.polices, self._exclamation)  # L : ce que veulent dire les couleurs
         self.terre = terre or creer_terre()
         self.sprites = MemoireSprites()
         self.terrain = Terrain(graph, positions)
@@ -616,6 +620,8 @@ class Application:
                 else:
                     self._clic_equipes(ev.pos)
             elif ev.button == 1:
+                if self.ecran_stats is None and self.legende.clic(ev.pos):
+                    return
                 self._clic_carte(ev.pos)
             else:
                 self.deplacement = ev.pos
@@ -678,6 +684,8 @@ class Application:
             self.chemins_affiches = None
         elif touche == pygame.K_d:
             self._basculer_3d()
+        elif touche == pygame.K_l:
+            self.legende.basculer()
         elif pygame.K_1 <= touche <= pygame.K_5:
             numero = touche - pygame.K_1
             if numero < len(self.graph.nids):
@@ -748,6 +756,8 @@ class Application:
             nid, nourriture = self.chemins_affiches
             titre = f"{nid.nom_equipe} → {nom_source(self.analyse, nourriture)}"
             dessiner_legende(ecran, self.polices, vue, titre)
+        if self.ecran_stats is None:
+            self.legende.dessiner(ecran, vue)
         self._dessiner_message(ecran)
         if self.ecran_stats is not None:
             self.ecran_stats.dessiner(ecran)
@@ -766,6 +776,7 @@ class Application:
             return
         dernier = Chemin(comparaison.trajets[-1].noeuds, []) if comparaison.trajets else None
         dessiner_chemins(ecran, self.camera, self.positions, [
+            (comparaison.moins_etapes, COULEUR_ETAPES),
             (comparaison.plus_court, COULEUR_COURT),
             (comparaison.kruskal, COULEUR_KRUSKAL),
             (comparaison.moins_encombre, COULEUR_ENCOMBRE),
@@ -848,11 +859,33 @@ class Application:
                 for i in range(2):
                     montee = (self.temps * 14 + numero * 7 + i * 7) % 14
                     pygame.draw.circle(ecran, C.clair(C.VERT_ACIDE, 0.5), (sx + (i * 6 - 3) * z, sy - (6 + montee) * z), max(1, 2 * z), 1)
+            if vivante and fourmi.bloquee and not self._estompee(fourmi):
+                saut = abs(math.sin(self.temps * 5 + numero)) * 3 * z  # il sautille pour se voir
+                self._exclamation(ecran, sx, sy - 15 * z - saut, z)
 
         if len(self.numeros) > len(self.graph.fourmis) + 200:
             presentes = set(self.graph.fourmis)
             self.numeros = {f: n for f, n in self.numeros.items() if f in presentes}
             self.angles = {f: a for f, a in self.angles.items() if f in presentes}
+
+    def _exclamation(self, ecran, x, y, z):
+        """Un point d'exclamation dans une bulle jaune : la fourmi est bloquée."""
+        taille = max(8, round(13 * z))
+        image = self.exclamations.get(taille)
+        if image is None:
+            image = pygame.Surface((taille * 2 + 4, taille * 2 + 4), pygame.SRCALPHA)
+            centre = (taille + 2, taille + 2)
+            pygame.draw.circle(image, (40, 20, 0), (centre[0], centre[1] + 1), taille)
+            pygame.draw.circle(image, (255, 204, 40), centre, taille - 1)
+            pygame.draw.circle(image, (120, 60, 0), centre, taille - 1, max(1, taille // 7))
+            # La barre et le point bien séparés, pour qu'on lise un "!" même tout petit
+            barre = pygame.Rect(0, 0, max(2, round(taille * 0.26)), round(taille * 0.78))
+            barre.midtop = (centre[0], centre[1] - taille * 0.62)
+            pygame.draw.rect(image, (60, 25, 0), barre, border_radius=barre.w // 2)
+            point = max(1.5, taille * 0.15)
+            pygame.draw.circle(image, (60, 25, 0), (centre[0], barre.bottom + point + max(1, taille * 0.1)), point)
+            self.exclamations[taille] = image
+        ecran.blit(image, image.get_rect(center=(round(x), round(y))))
 
     def _sur_arete(self, numero, fourmi):
         origine = fourmi.noeud_origine

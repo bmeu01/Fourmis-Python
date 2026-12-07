@@ -86,6 +86,7 @@ Un fichier de carte peut avoir, en plus des noeuds, arêtes et zones :
 | S | ouvrir / fermer les statistiques des chemins |
 | V | cacher les chemins dessinés sur la carte |
 | 1 à 5 | mettre une équipe en avant (ou l'enlever) |
+| L | montrer ou cacher la légende des couleurs |
 | 0 | toutes les équipes nettes |
 | A | poser de l'acide |
 | C | laisser la dernière équipe continuer seule |
@@ -129,6 +130,16 @@ Ce que la 3D montre en plus de la 2D :
   vert vif tant qu'elle en a ;
 - il n'y a pas de passerelles dans les marécages : les fourmis y nagent, à moitié
   dans l'eau. (La 2D garde ses pontons.)
+- une fourmi **bloquée** porte un panneau « ! » jaune au-dessus de la tête, comme
+  en 2D.
+
+**Suivre une fourmi** : dans la fenêtre 3D, tapez 1 à 5 pour suivre une fourmi en
+vie de cette équipe, prise au hasard. La caméra se place derrière elle et la suit
+en douceur ; la molette règle la distance. V passe à la vue de ses yeux (juste
+au-dessus de sa tête). Retapez le même chiffre pour une autre fourmi. En haut, une
+ligne dit qui on suit et son état (bloquée, chargée, intoxiquée). Si elle meurt, la
+caméra passe à une autre fourmi de l'équipe. Échap, F, les flèches ou le clic droit
+arrêtent le suivi.
 
 Le relief vient du même code que la version Blender (`rendu_3d/geometrie.py`). Le
 rendu utilise simplepbr : matériaux physiques, ombres douces du soleil et tonemap
@@ -146,20 +157,55 @@ nouvelles salles) se voit donc aussitôt en 3D.
 | clic droit + glisser, flèches | se déplacer |
 | molette | zoomer |
 | F | tout voir |
+| 1 à 5 | suivre une fourmi au hasard de cette équipe (encore : une autre) |
+| V | derrière la fourmi suivie, ou à travers ses yeux |
+| Échap | arrêter de suivre |
+| L | montrer ou cacher la légende |
+
+La caméra ne saute jamais : tourner, zoomer, se déplacer, tout voir, commencer ou
+arrêter un suivi, tout glisse. Elle est tirée vers sa place par un ressort amorti
+(classe `Ressort` dans `ui_3d/vue.py`) : elle démarre et s'arrête en douceur, sans
+dépasser, et le mouvement est le même à 30 ou à 60 images par seconde. En suivi, la
+caméra rattrape vite la fourmi mais ne se remet que lentement dans son dos : un
+demi-tour de la fourmi devient un lent virage de la caméra.
 
 Fermer la fenêtre 3D (sa croix, ou D dans la fenêtre 2D) ne touche pas à la
 partie. Le choix est gardé quand on change de carte.
 
 ## Les phéromones
 
-| Type | Posée par une fourmi qui | Suivie par une fourmi qui | Couleur |
-|---|---|---|---|
-| Déplacement | cherche de la nourriture | rentre sans retrouver son chemin | turquoise |
-| Nourriture | rentre au nid avec de la nourriture | cherche de la nourriture | violet |
+Seules les **exploratrices** posent et lisent des phéromones. Les autres fourmis
+(pompiers, guerrières, voleuses) prennent leur chemin avec Dijkstra.
 
-Une fourmi chargée remonte son propre chemin jusqu'au nid. Les autres prennent le
-plus souvent la trace la plus forte. Une fois sur dix elles choisissent au hasard.
-Chaque trace perd la moitié de sa force en 10 secondes.
+Chaque fois qu'une exploratrice s'engage dans un tunnel, elle y pose une odeur.
+Le type d'odeur dit ce qu'elle faisait :
+
+| Type | Couleur | Posée par une exploratrice qui | Suivie par une exploratrice qui |
+|---|---|---|---|
+| Déplacement | turquoise | cherche de la nourriture (« je cherche ») | rapporte de la nourriture sans retrouver son chemin |
+| Nourriture | violet | rapporte de la nourriture (« j'en rapporte ») | cherche de la nourriture |
+
+Une fourmi vide suit donc l'odeur violette : elle mène à la nourriture, puisque
+des fourmis chargées en sont revenues par là. Une fourmi chargée remonte d'abord
+son propre chemin jusqu'au nid (elle le retient en oubliant ses boucles). Si ce
+n'est plus possible, elle suit l'odeur turquoise, qui mène au nid.
+
+À chaque salle, l'exploratrice prend le tunnel où l'odeur qu'elle cherche est la
+plus forte (sans faire demi-tour, sauf dans un cul-de-sac). Une fois sur dix, elle
+choisit au hasard : c'est ainsi qu'elle découvre de nouveaux chemins. Chaque
+équipe ne sent que ses propres odeurs.
+
+Une odeur perd la moitié de sa force en 10 secondes et disparaît sous 0,05. Un
+chemin que plus personne ne prend s'efface donc tout seul, et le chemin le plus
+emprunté, souvent le plus court, devient le plus fort. Dans un marécage, les
+fourmis marchent au hasard sans poser d'odeur.
+
+En 2D, chaque tunnel a deux traits : turquoise d'un côté, violet de l'autre, plus
+épais quand l'odeur est forte. En 3D, ce sont des traînées de brume de la même
+couleur, plus larges et plus denses quand l'odeur est forte.
+
+**Légende** : L (ou un clic sur l'encadré) montre ou cache la légende des
+couleurs, en bas à droite de la carte 2D et en haut à droite de la fenêtre 3D.
 
 ## Les équipes
 
@@ -180,6 +226,14 @@ Le corps prend la couleur de l'équipe. Une fourmi chargée tient une graine ver
 (la voleuse la met dans son sac, qui gonfle). Une fourmi intoxiquée verdit et fait
 des bulles ; une morte devient grise, pattes repliées.
 
+Une fourmi **bloquée** a un « ! » jaune qui sautille au-dessus d'elle : elle ne
+trouve aucun passage (tunnel plein, acide, fleurs, cadavre, sens unique) et attend.
+
+Une **morte** reste 30 secondes sur place avant de disparaître. Son corps garde sa
+place dans une salle, et dans un tunnel il **bloque le passage** : plus aucune
+fourmi n'y entre tant qu'il est là. Les autres recalculent leur chemin à la salle
+suivante et font le détour.
+
 Chaque fourmi est dessinée un peu plus grosse quand son poids augmente : 15 % de
 plus par unité de poids. Le poids compte aussi dans la place prise dans une salle.
 
@@ -195,7 +249,10 @@ l'éteint, même l'acide posé par une équipière. Sans acide, il patrouille.
 Il ne meurt jamais de l'acide, seulement de faim.
 
 Une guerrière attaque toutes les 5 à 20 secondes, si elle a assez d'énergie pour
-traverser le terrain.
+traverser le terrain. Elle ne vise que les salles près d'un nid ennemi qu'elle peut
+vraiment atteindre. Si aucune ne l'est (tunnels pleins, cadavres, fleurs), ou si
+son chemin se ferme en route, elle n'insiste pas : elle patrouille et retente à
+l'attaque suivante.
 
 Sous chaque nid, **réserve** compte la nourriture rapportée. Les voleuses ennemies
 y prennent une unité à la fois.
@@ -266,26 +323,30 @@ aussi, la première le reste. Décochez toutes les équipes : tout redevient net
 
 ## Les statistiques des chemins
 
-Le bouton **Statistiques** (ou S) ouvre un tableau par équipe. Chaque ligne est
-une source de nourriture et compare cinq chemins du nid jusqu'à elle :
+Le bouton **Statistiques** (ou S) répond à une question : **les fourmis
+trouvent-elles le bon chemin ?** Tout est compté en **étapes** : une étape, c'est
+un tunnel traversé. On compte les étapes de chaque exploratrice, du nid jusqu'à la
+nourriture (détours compris), et on les compare au chemin qui en demande le moins.
 
-| Colonne | Ce qu'elle mesure |
+Choisissez une équipe (onglets en haut), puis une source à gauche (clic ou ↑ ↓).
+Chaque source montre son nombre d'allers, ses étapes en moyenne et une note
+d'efficacité, du rouge (beaucoup de détours) au vert.
+
+À droite, pour la source choisie :
+
+| Partie | Ce qu'elle montre |
 |---|---|
-| Allers | le nombre d'exploratrices arrivées à la source |
-| Fourmis | distance marchée moyenne (détours compris) · chemin moyen sans boucle · meilleur chemin |
-| Efficacité | plus court chemin ÷ distance marchée, sur les 20 derniers allers |
-| Piste | le chemin obtenu en suivant la phéromone « nourriture » la plus forte depuis le nid |
-| Plus court | Dijkstra sur la longueur |
-| Kruskal | le chemin dans l'arbre couvrant de poids minimal |
-| Moins encombré | Dijkstra avec l'encombrement, et l'occupation moyenne des lieux traversés |
+| Étapes des fourmis | moyenne des 20 derniers allers, détours compris |
+| Le moins possible | le chemin avec le moins de tunnels (parcours en largeur) |
+| Efficacité | le moins possible ÷ étapes des fourmis ; 100 % = aucune étape de trop |
+| Allers mesurés | le nombre d'allers et le meilleur |
+| La phrase | « une exploratrice fait 1,8 étape de trop par aller », en clair |
+| Les barres | combien d'étapes pour chaque méthode : fourmis (avec et sans les boucles), piste de phéromones, moins d'étapes, plus court en distance (Dijkstra), arbre minimal (Kruskal), moins encombré |
+| La courbe | les étapes de chaque aller, du premier au dernier, avec une moyenne sur 10 allers et le minimum en pointillés : on voit les fourmis apprendre |
 
-Chaque chemin est donné en « longueur · nombre de salles ». Le résumé compare
-aussi le réseau de phéromones de l'équipe à l'arbre de Kruskal (nombre de
-galeries et longueur totale).
-
-En bas, le graphique montre la distance marchée à chaque aller, avec une moyenne
-glissante : on voit les fourmis apprendre et se rapprocher du plus court chemin.
-**Voir sur la carte** dessine les cinq chemins sur le terrain, avec leur légende.
+Les longueurs restent écrites en petit à côté des barres. Les allers très longs
+sont posés en haut de la courbe avec une flèche pour ne pas l'écraser.
+**Voir sur la carte** dessine les chemins sur le terrain, avec leur légende.
 
 Le quadrillage des « trois royaumes » est fait pour ça : beaucoup de chemins
 de même longueur mènent au grand grenier, et les phéromones en choisissent un.
@@ -299,6 +360,9 @@ relie toutes les salles au moindre coût, pas le nid à la nourriture.
 | Le plus court | pompiers, guerrières, retour au nid | longueur |
 | Le moins encombré | voleuses | longueur × (1 + 3 × (occupation du tunnel + occupation de la salle)) |
 | Accessible | guerrières | longueur, sans les salles et tunnels fleuris |
+
+Pour les statistiques, un quatrième calcul compte chaque tunnel pour 1 : le chemin
+avec le moins d'étapes (un parcours en largeur, fait par le même Dijkstra).
 
 Les trois utilisent Dijkstra (`deplacementDijkstra` dans `model/fourmis.py`), en
 O((N + A) log N). Le calcul est refait à chaque salle, donc un lieu qui se remplit
@@ -322,12 +386,31 @@ traversent les tunnels deux fois moins vite. L'acide n'y entre jamais.
 
 ## La nourriture et la faim
 
-Une source affiche le nombre d'unités qui restent avec un arc autour d'elle.
-Une source vide devient une salle normale. Une fourmi chargée porte une miette verte.
+**Les sources.** Une source contient un nombre d'unités, écrit sous elle ; l'arc vert
+autour d'elle montre ce qui reste (en 3D, son tas de graines fond). Une source vide
+devient une salle normale.
 
-Chaque arête coûte à la fourmi autant d'énergie que sa longueur. Sans énergie,
-elle meurt. Une fourmi mange à son nid. Quand elle a faim, elle mange aussi à une
-source ou elle mange la nourriture qu'elle transporte.
+**Le trajet d'une unité.**
+1. Une exploratrice vide arrive à une source : elle prend une unité (une graine verte
+   apparaît sur elle) et la source baisse d'une unité.
+2. Elle rentre à son nid, en remontant son chemin ou en suivant l'odeur turquoise.
+   Elle pose de l'odeur violette tout le long : les autres trouveront la source.
+3. Au nid, l'unité rejoint la **réserve** de l'équipe (écrite sous le nid).
+4. Les **voleuses** ennemies viennent prendre la réserve, une unité à la fois, et la
+   rapportent dans leur propre réserve.
+
+La réserve sert à compter qui récolte le mieux (et à être pillée). Elle ne nourrit
+pas les fourmis : manger au nid est gratuit.
+
+**La faim.** Une fourmi a 300 points d'énergie. Chaque tunnel lui coûte autant que
+sa longueur, retirés quand elle s'y engage. Sous 90 points, elle a faim :
+- à son nid, elle mange toujours et repart pleine ;
+- à une source, elle mange une unité de la source ;
+- ailleurs, si elle porte une graine, elle la mange (l'unité est perdue pour le nid).
+
+À 0 ou moins, elle meurt de faim en arrivant dans la salle suivante, sauf si elle
+peut y manger (son nid, une source, ou la graine qu'elle porte). Une fourmi dont
+l'équipe a perdu ne mange plus et s'épuise en 30 secondes, où qu'elle soit.
 
 ## L'acide
 
@@ -364,6 +447,7 @@ ui_pygame/lanceur.py              ouvre la fenêtre et enchaîne l'accueil et le
 ui_pygame/accueil.py              l'écran de choix de la carte
 ui_pygame/application.py          la fenêtre d'une carte : panneau, carte, souris, clavier
 ui_pygame/ecran_stats.py          l'écran de statistiques et le dessin des chemins
+ui_pygame/legende.py              la légende des couleurs de la carte (touche L)
 ui_pygame/sprites.py              le dessin des quatre styles de fourmis
 ui_pygame/decor.py                galeries, salles, nids, fleurs, pontons
 ui_pygame/effets.py               eau, phéromones, acide, nourriture, réserves
@@ -387,4 +471,4 @@ python test_chargement.py
 ## Les limites
 
 Les ajouts faits dans la fenêtre ne sont pas sauvegardés.
-Une fourmi reste bloquée sur un noeud sans arête de sortie.
+Une fourmi reste bloquée sur un noeud sans arête de sortie (elle affiche alors son « ! »).
