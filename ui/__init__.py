@@ -1,1 +1,0 @@
-"""L'interface graphique."""

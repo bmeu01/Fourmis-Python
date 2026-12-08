@@ -1,6 +1,6 @@
 """La forme de la fourmilière en 3D, calculée avec numpy (sans Blender).
 
-- 1 pixel de l'éditeur tkinter vaut 1 cm dans Blender ;
+- 1 pixel de la carte 2D vaut 1 cm dans Blender ;
 - le plateau est un diorama : un bloc de sable posé sur un socle en bois ;
 - chaque salle est un creux rond peu profond : son rayon suit sa capacité ;
 - chaque tunnel est un chemin un peu creusé : sa largeur suit la "largeur" ;
@@ -15,8 +15,8 @@ import zlib
 
 import numpy as np
 
-ECHELLE = 0.01  # mètres par pixel de l'éditeur
-PIXELS_PAR_LONGUEUR = 25.0  # même règle que ui/graphe_view.py
+ECHELLE = 0.01  # mètres par pixel de la carte 2D
+PIXELS_PAR_LONGUEUR = 25.0  # pixels de la carte pour une unité de longueur
 
 RAYON_SALLE = 0.34  # mètres, rayon du creux d'une salle de capacité 50
 DEMI_CHEMIN = 0.055  # demi-largeur du fond plat d'un chemin de largeur 1 (là où marchent les fourmis)
@@ -235,7 +235,7 @@ class Disposition:
             if d.get("type_zone") == "MARECAGE" and salles:
                 self.marecages.append(Mare(d, salles))
 
-    # Conversion entre les pixels de l'éditeur et les mètres de Blender
+    # Conversion entre les pixels de la carte et les mètres de Blender
     def vers_monde(self, x, y):
         cx, cy = self.centre_px
         return (x - cx) * ECHELLE, -(y - cy) * ECHELLE  # l'axe y de l'écran descend

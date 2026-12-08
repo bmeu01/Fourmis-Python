@@ -1,7 +1,7 @@
 """La fenêtre pygame : panneau de commande, carte, souris, clavier et animation.
 
 Le moteur de simulation et le modèle ne changent pas : cette fenêtre lit le
-graphe à chaque image et le dessine, exactement comme la version tkinter.
+graphe à chaque image et le dessine.
 """
 
 import itertools

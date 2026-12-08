@@ -339,7 +339,7 @@ def _vue_materiau():
 
 
 def enregistrer_json(chemin=None):
-    """Écrit le graphe des repères dans un JSON que l'éditeur tkinter sait ouvrir."""
+    """Écrit le graphe des repères dans un JSON que main.py sait ouvrir."""
     _preparer_imports()
     donnees = lire_reperes()
     chemin = chemin or str(dossier_projet() / "rendu_3d" / "graphe_blender.json")
@@ -487,9 +487,9 @@ class FourmiliereReglages(bpy.types.PropertyGroup):
     vitesse: bpy.props.FloatProperty(
         name="Accélération", default=1.0, min=0.1, max=20.0,
         description="Secondes de simulation par seconde de vidéo (et en direct). "
-                    "1 = temps réel, comme la vitesse 1 de l'interface tkinter")
+                    "1 = temps réel, comme la vitesse 1 de la fenêtre 2D")
     images_par_seconde: bpy.props.IntProperty(name="Images par seconde", default=24, min=6, max=60)
-    # Mêmes nombres par défaut que l'interface tkinter
+    # Nombres de fourmis par nid, par défaut
     exploratrices: bpy.props.IntProperty(name="Exploratrices", default=10, min=0, max=200)
     pompiers: bpy.props.IntProperty(name="Pompiers", default=2, min=0, max=50)
     guerrieres: bpy.props.IntProperty(name="Guerrières", default=1, min=0, max=50)
@@ -565,7 +565,7 @@ class FOURMILIERE_OT_ajouter_salle(bpy.types.Operator):
 class FOURMILIERE_OT_enregistrer(bpy.types.Operator):
     bl_idname = "fourmiliere.enregistrer"
     bl_label = "Enregistrer le graphe en JSON"
-    bl_description = "Écrit rendu_3d/graphe_blender.json, lisible par main.py et l'éditeur tkinter"
+    bl_description = "Écrit rendu_3d/graphe_blender.json, lisible par main.py"
 
     def execute(self, context):
         try:

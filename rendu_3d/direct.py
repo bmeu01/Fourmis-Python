@@ -1,6 +1,6 @@
 """Le mode « en direct » : le MoteurSimulation du projet tourne dans Blender.
 
-Comme dans la fenêtre tkinter, le moteur avance à chaque instant et la 3D lit
+Comme dans la fenêtre 2D, le moteur avance à chaque instant et la 3D lit
 le graphe pour se mettre à jour : les fourmis bougent, l'acide se propage, les
 phéromones s'allument et les tas de graines rétrécissent. On peut verser de
 l'acide sur une salle pendant que la simulation tourne.

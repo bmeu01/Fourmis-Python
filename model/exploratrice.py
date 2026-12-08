@@ -100,12 +100,15 @@ class Exploratrice(Fourmis):
         self.sEngager(destination)
 
     def marcherAuHasard(self):
-        """Comme toutes les fourmis, mais elle retient son chemin pour rentrer."""
+        """Comme toutes les fourmis, mais à vide elle retient son chemin pour rentrer."""
         aretes = self.aretesPraticables()
         if aretes:
             destination = random.choice(aretes)
-            # oublierBoucle() effacera les allers-retours à l'arrivée
-            self.chemin.append((self.position, destination))
+            # Chargée, elle ne note rien : sinon, à la sortie du marécage, elle
+            # remonterait son dernier pas et y retournerait
+            if not self.a_nourriture:
+                # oublierBoucle() effacera les allers-retours à l'arrivée
+                self.chemin.append((self.position, destination))
             self.sEngager(destination)
         else:
             self.bloquee = True

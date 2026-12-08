@@ -562,7 +562,7 @@ def brume():
 
 # ---------- Marécage ----------
 
-# Couleur de l'eau selon le remplissage (comme dans tkinter) : bleu, olive à 75 %, brun-rouge plein
+# Couleur de l'eau selon le remplissage (comme en 2D) : bleu, olive à 75 %, brun-rouge plein
 COULEURS_EAU = [(0.0, (0.024, 0.15, 0.43)), (0.5, (0.04, 0.2, 0.36)), (0.75, (0.19, 0.27, 0.027)), (1.0, (0.30, 0.045, 0.013))]
 
 

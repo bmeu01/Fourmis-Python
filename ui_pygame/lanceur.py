@@ -4,6 +4,9 @@ accueil (choix de la carte) -> simulation -> bouton "Cartes" -> accueil ...
 La fenêtre 3D (Panda3D), si elle est demandée, suit la carte ouverte.
 """
 
+import os
+import sys
+
 import pygame
 
 from model.chargement import charger_json, infos_carte
@@ -14,6 +17,10 @@ from ui_pygame.application import Application, creer_polices, creer_terre
 def lancer(chemin=None, avec_3d=False):
     """Sans "chemin", commence par l'écran de choix de la carte.
     "avec_3d" ouvre aussi la fenêtre 3D (Panda3D) ; l'accueil permet de changer d'avis."""
+    if sys.platform.startswith("linux"):
+        # Sans ce réglage, pygame dessine sa fenêtre avec OpenGL et la fenêtre 3D
+        # (Panda3D), dans le même programme, plante à l'ouverture
+        os.environ.setdefault("SDL_FRAMEBUFFER_ACCELERATION", "0")
     pygame.init()
     largeur_bureau, hauteur_bureau = pygame.display.get_desktop_sizes()[0]
     taille = (min(1600, largeur_bureau - 60), min(960, hauteur_bureau - 90))
