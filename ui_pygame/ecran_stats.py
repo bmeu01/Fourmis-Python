@@ -1,5 +1,9 @@
 """L'écran de statistiques : les fourmis trouvent-elles le bon chemin ?
 
+Il a deux onglets. "Comparaison" (voir onglet_duel.py) oppose les fourmis à
+Dijkstra vers une destination choisie. "Allers de la partie" mesure les trajets
+de la simulation en cours, décrits ci-dessous.
+
 Tout est compté en étapes : une étape, c'est un tunnel traversé. Pour l'équipe
 choisie et une source de nourriture, on compare :
 - les étapes vraiment faites par les exploratrices, du nid à la source, détours compris ;
@@ -7,8 +11,8 @@ choisie et une source de nourriture, on compare :
 - les étapes des chemins des autres algorithmes : plus court en distance (Dijkstra),
   arbre couvrant minimal (Kruskal), moins encombré, et la piste de phéromones.
 
-L'écran a trois parties :
-1. à gauche, les sources de nourriture, avec leur note d'efficacité ;
+L'onglet "Allers" a trois parties :
+1. à gauche, les salles de nourriture, avec leur note d'efficacité ;
 2. en haut à droite, quatre chiffres clés et une phrase qui les explique ;
 3. en dessous, un graphique en barres (combien d'étapes pour chaque méthode)
    puis la courbe d'apprentissage : les étapes de chaque aller, l'un après l'autre.
@@ -19,9 +23,11 @@ import math
 
 import pygame
 
+from simulation.duel import nom_salle
 from ui_pygame import couleurs as C
 from ui_pygame import widgets as W
 from ui_pygame.decor import couleur_equipe
+from ui_pygame.onglet_duel import OngletDuel
 
 # Une couleur par chemin, la même dans les barres, la courbe et sur la carte
 COULEUR_FOURMIS = C.OR
@@ -55,10 +61,6 @@ def grosse_police(taille):
     return _polices[taille]
 
 
-def nom_source(analyse, nourriture):
-    return f"Source {analyse.nourritures.index(nourriture) + 1}"
-
-
 def nombre(valeur, decimales=1):
     """7.25 donne "7,3" ; 5.0 donne "5"."""
     if valeur is None:
@@ -84,15 +86,27 @@ class EcranStatistiques:
         self.lignes = []  # [(rect, nourriture)] : les cartes des sources
         self.btn_fermer = W.Bouton("Fermer", app._basculer_stats)
         self.btn_carte = W.Bouton("Voir sur la carte", self._voir_sur_la_carte, icone=W.picto_lecture)
-        self.btn_carte.actif = lambda: self.nourriture is not None
+        self.btn_carte.actif = lambda: (app.comparateur.duel is not None if app.onglet_stats == "comparaison"
+                                        else app.analyse is not None and self.nourriture is not None)
+        self.btn_onglets = [
+            W.Bouton(texte, lambda o=onglet: setattr(app, "onglet_stats", o),
+                     enfonce=lambda o=onglet: app.onglet_stats == o)
+            for onglet, texte in (("comparaison", "Comparaison"), ("allers", "Allers de la partie"))
+        ]
+        self.duel = OngletDuel(self)
 
     def placer(self, vue):
         self.rect = vue.inflate(-36, -36)
         self.btn_fermer.placer(self.rect.right - MARGE - 120, self.rect.y + 16, 120, 34)
         self.btn_carte.placer(self.rect.right - MARGE - 320, self.rect.y + 16, 190, 34)
+        for i, bouton in enumerate(self.btn_onglets):
+            bouton.placer(self.rect.x + MARGE + i * 198, self.rect.y + 58, 190, 32)
 
     def _voir_sur_la_carte(self):
-        self.app.chemins_affiches = (self.nid, self.nourriture)
+        if self.app.onglet_stats == "comparaison":
+            self.app.duel_affiche, self.app.chemins_affiches = True, None
+        else:
+            self.app.duel_affiche, self.app.chemins_affiches = False, (self.nid, self.nourriture)
         self.app._basculer_stats()
 
     # ---------- Les événements ----------
@@ -100,14 +114,18 @@ class EcranStatistiques:
     def evenement(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_s):
             self.app._basculer_stats()
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and any(
+                b.rect.collidepoint(ev.pos) for b in (self.btn_fermer, self.btn_carte, *self.btn_onglets)):
+            for bouton in (self.btn_fermer, self.btn_carte, *self.btn_onglets):
+                if bouton.clic(ev.pos):
+                    return
+        elif self.app.onglet_stats == "comparaison":
+            self.duel.evenement(ev)
         elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_UP, pygame.K_DOWN) and self.lignes:
             sources = [n for _, n in self.lignes]
             i = sources.index(self.nourriture) if self.nourriture in sources else 0
             self.nourriture = sources[(i + (1 if ev.key == pygame.K_DOWN else -1)) % len(sources)]
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            for bouton in (self.btn_fermer, self.btn_carte):
-                if bouton.clic(ev.pos):
-                    return
             for rect, nid in self.onglets:
                 if rect.collidepoint(ev.pos):
                     self.nid, self.nourriture = nid, None
@@ -136,14 +154,17 @@ class EcranStatistiques:
 
         self._texte(ecran, "Les fourmis trouvent-elles le bon chemin ?", "titre", C.OR, topleft=(r.x + MARGE, r.y + 14))
         souris = pygame.mouse.get_pos()
-        for bouton in (self.btn_fermer, self.btn_carte):
+        for bouton in (self.btn_fermer, self.btn_carte, *self.btn_onglets):
             bouton.dessiner(ecran, self.app.polices, souris)
+        if self.app.onglet_stats == "comparaison":
+            self.duel.dessiner(ecran, pygame.Rect(r.x + MARGE, r.y + 102, r.w - 2 * MARGE, r.h - 102 - MARGE))
+            return
         if analyse is None or self.nid is None:
             self._texte(ecran, "Lancez la simulation pour mesurer les trajets des fourmis.", "bouton", C.TEXTE,
-                        topleft=(r.x + MARGE, r.y + 70))
+                        topleft=(r.x + MARGE, r.y + 106))
             return
 
-        y = self._dessiner_onglets(ecran, r.y + 58)
+        y = self._dessiner_onglets(ecran, r.y + 98)
         self._texte(ecran, "Une étape = un tunnel traversé. On compte les étapes des exploratrices du nid "
                     "jusqu'à la nourriture (détours compris) et on les compare au meilleur chemin possible.",
                     "aide", C.TEXTE_DOUX, topleft=(r.x + MARGE, y + 10))
@@ -158,7 +179,7 @@ class EcranStatistiques:
         droite = pygame.Rect(gauche.right + 18, haut, r.right - MARGE - gauche.right - 18, gauche.h)
         choisie = next((c for c in comparaisons if c.nourriture is self.nourriture), None)
         if choisie is None:
-            self._texte(ecran, "Aucune source de nourriture sur cette carte.", "bouton", C.TEXTE_DOUX,
+            self._texte(ecran, "Aucune nourriture sur cette carte.", "bouton", C.TEXTE_DOUX,
                         center=droite.center)
             return
         y = self._dessiner_chiffres(ecran, analyse, choisie, droite)
@@ -187,7 +208,7 @@ class EcranStatistiques:
     # ---------- 1. Les sources ----------
 
     def _dessiner_sources(self, ecran, analyse, comparaisons, zone):
-        self._texte(ecran, "SOURCES DE NOURRITURE", "section", C.TEXTE_DOUX, topleft=(zone.x, zone.y))
+        self._texte(ecran, "SALLES DE NOURRITURE", "section", C.TEXTE_DOUX, topleft=(zone.x, zone.y))
         self._texte(ecran, "↑ ↓ ou clic pour choisir", "aide", C.TEXTE_INACTIF, topright=(zone.right, zone.y + 1))
         y = zone.y + 22
         self.lignes = []
@@ -208,9 +229,9 @@ class EcranStatistiques:
                 pygame.draw.rect(ecran, C.OR, carte, 2, border_radius=10)
             self.lignes.append((carte, c.nourriture))
             actif = C.TEXTE if c.nombre_trajets else C.TEXTE_INACTIF
-            self._texte(ecran, nom_source(analyse, c.nourriture), "gras", actif, topleft=(carte.x + 12, carte.y + 7))
+            self._texte(ecran, nom_salle(self.app.graph, c.nourriture), "gras", actif, topleft=(carte.x + 12, carte.y + 7))
             self._texte(ecran, f"reste {c.nourriture.quantite}", "aide", C.TEXTE_DOUX,
-                        topleft=(carte.x + 92, carte.y + 10))
+                        topleft=(carte.x + 128, carte.y + 10))
             if c.nombre_trajets:
                 details = f"{c.nombre_trajets} allers  ·  {nombre(c.moyenne('etapes', DERNIERS_ALLERS))} étapes en moyenne"
             else:
@@ -228,8 +249,8 @@ class EcranStatistiques:
     # ---------- 2. Les chiffres clés ----------
 
     def _dessiner_chiffres(self, ecran, analyse, c, zone):
-        source = nom_source(analyse, c.nourriture)
-        self._texte(ecran, f"{self.nid.nom_equipe} : du nid à la {source}", "gras", C.TEXTE, topleft=(zone.x, zone.y))
+        nom = nom_salle(self.app.graph, c.nourriture)
+        self._texte(ecran, f"{self.nid.nom_equipe} : du nid à {nom}", "gras", C.TEXTE, topleft=(zone.x, zone.y))
         faites = c.moyenne("etapes", DERNIERS_ALLERS)
         minimum = c.moins_etapes.etapes if c.moins_etapes is not None else None
         note = c.efficacite_etapes(DERNIERS_ALLERS)
@@ -252,9 +273,9 @@ class EcranStatistiques:
         y += 92 + 10
         # La phrase qui dit tout
         if faites is None:
-            phrase = "Aucune exploratrice n'a encore atteint cette source : pas encore de mesure."
+            phrase = "Aucune exploratrice n'a encore atteint cette salle : pas encore de mesure."
         elif minimum is None:
-            phrase = "Cette source n'est reliée au nid par aucun chemin."
+            phrase = "Cette salle n'est reliée au nid par aucun chemin."
         elif faites - minimum < 0.3:
             phrase = f"Les fourmis prennent déjà un chemin parmi les plus directs : {nombre(faites)} étapes, " \
                      f"le minimum est {minimum}."
@@ -267,7 +288,7 @@ class EcranStatistiques:
     # ---------- 3. Les barres ----------
 
     def _dessiner_barres(self, ecran, c, zone):
-        self._texte(ecran, "COMBIEN D'ÉTAPES POUR ALLER DU NID À LA SOURCE ?", "section", C.TEXTE_DOUX,
+        self._texte(ecran, "COMBIEN D'ÉTAPES POUR ALLER DU NID À LA NOURRITURE ?", "section", C.TEXTE_DOUX,
                     topleft=(zone.x, zone.y))
         lignes = [
             ("Fourmis : moyenne des derniers allers", c.moyenne("etapes", DERNIERS_ALLERS), None, COULEUR_FOURMIS,
@@ -385,9 +406,9 @@ def dessiner_chemins(ecran, camera, positions, chemins):
         pygame.draw.lines(ecran, couleur, False, points, largeur)
 
 
-def dessiner_legende(ecran, polices, vue, titre):
+def dessiner_legende(ecran, polices, vue, titre, lignes=LEGENDE):
     """La légende des chemins affichés, en haut à droite de la carte."""
-    largeur, hauteur = 250, 40 + 22 * len(LEGENDE) + 22
+    largeur, hauteur = 250, 40 + 22 * len(lignes) + 22
     rect = pygame.Rect(vue.right - largeur - 16, vue.y + 16, largeur, hauteur)
     fond = pygame.Surface(rect.size, pygame.SRCALPHA)
     pygame.draw.rect(fond, (20, 14, 10, 215), fond.get_rect(), border_radius=12)
@@ -395,7 +416,7 @@ def dessiner_legende(ecran, polices, vue, titre):
     image = polices["gras"].render(titre, True, C.OR)
     ecran.blit(image, (rect.x + 14, rect.y + 10))
     y = rect.y + 40
-    for texte, couleur in LEGENDE:
+    for texte, couleur in lignes:
         pygame.draw.line(ecran, couleur, (rect.x + 14, y + 8), (rect.x + 40, y + 8), 4)
         ecran.blit(polices["aide"].render(texte, True, C.TEXTE), (rect.x + 50, y))
         y += 22

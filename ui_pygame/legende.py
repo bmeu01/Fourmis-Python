@@ -22,7 +22,7 @@ CONTENU = (
         (None, "chaque équipe ne sent que ses propres odeurs"),
     )),
     ("NOURRITURE", (
-        ("source", "source : l'arc vert montre ce qui reste"),
+        ("source", "nourriture : l'arc vert montre ce qui reste"),
         ("graine", "graine verte : la fourmi en transporte"),
         ("reserve", "rapportée au nid (les voleuses la pillent)"),
     )),

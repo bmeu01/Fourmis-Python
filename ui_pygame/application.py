@@ -16,6 +16,7 @@ from model.nid import Nid
 from model.noeud import Noeud
 from model.nourriture import Nourriture
 from simulation.bilan import Bilan
+from simulation.duel import Comparateur, nom_salle
 from simulation.moteur_simulation import MoteurSimulation
 from ui_pygame import couleurs as C
 from ui_pygame import widgets as W
@@ -23,10 +24,11 @@ from ui_pygame.decor import Terrain, bornes, couleur_equipe
 from ui_pygame.dessin import texte_ombre
 from simulation.analyse_chemins import Analyse, Chemin
 from ui_pygame.ecran_stats import (COULEUR_COURT, COULEUR_ENCOMBRE, COULEUR_ETAPES, COULEUR_FOURMIS,
-                                   COULEUR_KRUSKAL, COULEUR_PISTE, EcranStatistiques, dessiner_chemins, dessiner_legende, nom_source)
+                                   COULEUR_KRUSKAL, COULEUR_PISTE, EcranStatistiques, dessiner_chemins, dessiner_legende)
 from ui_pygame.effets import Effets
 from ui_pygame.fenetre_bilan import FenetreBilan
 from ui_pygame.legende import Legende
+from ui_pygame.onglet_duel import COULEURS as COULEURS_DUEL, dessiner_trois_chemins
 from ui_pygame.sprites import NIVEAUX_INTOXICATION, Etat, MemoireSprites, echelle_de
 
 IMAGES_PAR_SECONDE = 60
@@ -156,7 +158,7 @@ def creer_terre():
 class Application:
     """La fenêtre d'une carte. executer() renvoie "cartes" pour revenir à l'accueil."""
 
-    def __init__(self, ecran, graph, positions, infos=None, polices=None, terre=None, avec_3d=False):
+    def __init__(self, ecran, graph, positions, infos=None, polices=None, terre=None, avec_3d=False, vue3d=None):
         self.ecran = ecran
         self.horloge = pygame.time.Clock()
         self.infos = infos or {}
@@ -189,6 +191,9 @@ class Application:
         self.temps_analyse = 0.0
         self.ecran_stats = None  # l'écran de statistiques, quand il est ouvert
         self.chemins_affiches = None  # (nid, nourriture) dont les chemins sont dessinés
+        self.comparateur = Comparateur(graph)  # fourmis contre Dijkstra, aussi montré en 3D
+        self.onglet_stats = "comparaison"
+        self.duel_affiche = False  # les trois chemins de la comparaison sont dessinés
         self.vue3d = None  # la fenêtre 3D (Panda3D), quand elle est ouverte
 
         self.polices = polices or creer_polices()
@@ -208,7 +213,9 @@ class Application:
         self.camera.cadrer(bornes(positions))
         pygame.display.set_icon(self._icone(TypeFourmi.EXPLORATRICE, C.COULEURS_EQUIPES[0], 1.0))
         self._actualiser_message()
-        if avec_3d:
+        if vue3d is not None:
+            self._reprendre_3d(vue3d)
+        elif avec_3d:
             self._ouvrir_3d()
 
     # ---------- La fenêtre 3D ----------
@@ -236,6 +243,14 @@ class Application:
             return
         pygame.display.set_caption(f"Fourmilière : {self.infos.get('nom', 'carte')}  (+ vue 3D)")
         self._actualiser_message()
+
+    def _reprendre_3d(self, vue3d):
+        """La fenêtre 3D de la carte précédente est déjà ouverte : elle change de décor."""
+        self.vue3d = vue3d
+        self._dessiner()
+        pygame.display.flip()
+        vue3d.changer_de_carte(self)
+        pygame.display.set_caption(f"Fourmilière : {self.infos.get('nom', 'carte')}  (+ vue 3D)")
 
     def _fermer_3d(self):
         if self.vue3d is not None:
@@ -296,7 +311,7 @@ class Application:
         self.btn_acide = W.Bouton("Acide", self._basculer_acide, enfonce=lambda: self.mode_acide, icone=W.picto_goutte)
         self.btn_stats = W.Bouton("Statistiques", self._basculer_stats, enfonce=lambda: self.ecran_stats is not None,
                                   icone=W.picto_graphique)
-        self.btn_stats.actif = en_simulation
+        self.btn_stats.actif = lambda: bool(self.graph.nids)
         self.btn_cartes = W.Bouton("Cartes", self._changer_de_carte, icone=W.picto_cartes)
 
         preset = self.infos.get("preset", {})
@@ -443,14 +458,15 @@ class Application:
     def _basculer_stats(self):
         if self.ecran_stats is not None:
             self.ecran_stats = None
-        elif self.analyse is not None:
-            self.analyse.actualiser()
+        elif self.graph.nids:
+            if self.analyse is not None:
+                self.analyse.actualiser()
             self.ecran_stats = EcranStatistiques(self)
             if self.chemins_affiches is not None:
                 self.ecran_stats.nid, self.ecran_stats.nourriture = self.chemins_affiches
             self.ecran_stats.placer(self.camera.vue)
         else:
-            self.message = "Lancez la simulation pour voir les statistiques"
+            self.message = "Ajoutez un nid pour voir les statistiques"
 
     def _actualiser_analyse(self, duree):
         if self.analyse is None or (self.ecran_stats is None and self.chemins_affiches is None):
@@ -459,6 +475,13 @@ class Application:
         if self.temps_analyse >= ACTUALISATION_ANALYSE:
             self.temps_analyse = 0.0
             self.analyse.actualiser()
+
+    def _actualiser_duel(self, duree):
+        """Fait avancer la comparaison seulement quand quelqu'un la regarde."""
+        en_2d = self.ecran_stats is not None and self.onglet_stats == "comparaison"
+        en_3d = self.vue3d is not None and self.vue3d.stats_ouvertes
+        if en_2d or en_3d or self.duel_affiche:
+            self.comparateur.avancer(duree)
 
     def _basculer_en_avant(self, nid):
         """Met une équipe en avant, ou l'enlève. Sans équipe en avant, toutes sont nettes."""
@@ -653,7 +676,7 @@ class Application:
     def _pour_les_stats(self, ev):
         """L'écran de statistiques reçoit les touches S et Échap et la souris sur la carte."""
         if ev.type == pygame.KEYDOWN:
-            return ev.key in (pygame.K_ESCAPE, pygame.K_s)
+            return ev.key in (pygame.K_ESCAPE, pygame.K_s, pygame.K_UP, pygame.K_DOWN)
         if ev.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEWHEEL):
             return pygame.mouse.get_pos()[0] >= LARGEUR_PANNEAU
         return False
@@ -682,6 +705,7 @@ class Application:
             self._basculer_stats()
         elif touche == pygame.K_v:
             self.chemins_affiches = None
+            self.duel_affiche = False
         elif touche == pygame.K_d:
             self._basculer_3d()
         elif touche == pygame.K_l:
@@ -719,6 +743,7 @@ class Application:
             for compteur in self.compteurs.values():
                 compteur.mettre_a_jour()
             self._actualiser_analyse(duree)
+            self._actualiser_duel(duree)
             if self.etat == GameState.SIMULATION:
                 self.moteur.vitesse = self.vitesse
                 self.moteur.tick(duree)
@@ -733,9 +758,7 @@ class Application:
             self._dessiner()
             pygame.display.flip()
             self._mettre_a_jour_3d(duree)
-        if self.vue3d is not None:
-            self.vue3d.fermer()  # la carte suivante en ouvrira une nouvelle
-        return self.suite
+        return self.suite  # le lanceur garde la fenêtre 3D pour la carte suivante
 
     # ---------- Le dessin ----------
 
@@ -754,8 +777,13 @@ class Application:
         self._dessiner_fourmis(ecran)
         if self.chemins_affiches is not None and self.ecran_stats is None:
             nid, nourriture = self.chemins_affiches
-            titre = f"{nid.nom_equipe} → {nom_source(self.analyse, nourriture)}"
+            titre = f"{nid.nom_equipe} → {nom_salle(self.graph, nourriture)}"
             dessiner_legende(ecran, self.polices, vue, titre)
+        duel = self.comparateur.duel
+        if self.duel_affiche and duel is not None and self.ecran_stats is None:
+            titre = f"{duel.nid.nom_equipe} → {nom_salle(self.graph, duel.cible)}"
+            dessiner_legende(ecran, self.polices, vue, titre,
+                             [(r.nom, c) for r, c in zip(duel.resultats, COULEURS_DUEL)])
         if self.ecran_stats is None:
             self.legende.dessiner(ecran, vue)
         self._dessiner_message(ecran)
@@ -767,7 +795,13 @@ class Application:
             self.fenetre_bilan.dessiner(ecran)
 
     def _dessiner_chemins(self, ecran):
-        """Les chemins d'une équipe vers une source, choisis dans les statistiques."""
+        """Les chemins vers une salle, choisis dans les statistiques."""
+        duel = self.comparateur.duel
+        if self.duel_affiche and duel is not None:
+            dessiner_trois_chemins(ecran, self.camera, self.positions, duel)
+            x, y = self.camera.ecran(self.positions[duel.cible])
+            texte_ombre(ecran, self.polices["gras"], nom_salle(self.graph, duel.cible), C.OR,
+                        (x, y - 44 * self.camera.zoom))
         if self.chemins_affiches is None or self.analyse is None:
             return
         nid, nourriture = self.chemins_affiches
@@ -783,9 +817,9 @@ class Application:
             (comparaison.piste, COULEUR_PISTE),
             (dernier, COULEUR_FOURMIS),
         ])
-        # Le nom de la source, au-dessus d'elle
+        # Le nom de la nourriture, au-dessus d'elle
         x, y = self.camera.ecran(self.positions[nourriture])
-        texte_ombre(ecran, self.polices["gras"], nom_source(self.analyse, nourriture), C.OR, (x, y - 44 * self.camera.zoom))
+        texte_ombre(ecran, self.polices["gras"], nom_salle(self.graph, nourriture), C.OR, (x, y - 44 * self.camera.zoom))
 
     def _dessiner_terre(self, ecran):
         vue, z = self.camera.vue, self.camera.zoom

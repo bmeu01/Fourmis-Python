@@ -97,7 +97,7 @@ def panda3d_installe():
 
 
 class Accueil:
-    def __init__(self, ecran, polices, terre, avec_3d=False):
+    def __init__(self, ecran, polices, terre, avec_3d=False, vue3d=None):
         self.ecran = ecran
         self.polices = polices
         self.terre = terre  # le motif de terre de la fenêtre principale
@@ -109,6 +109,19 @@ class Accueil:
         self.panda3d = panda3d_installe()
         self.avec_3d = avec_3d and self.panda3d  # la case "Ouvrir aussi la vue 3D"
         self.rect_3d = pygame.Rect(0, 0, 0, 0)
+        self.vue3d = vue3d  # la fenêtre 3D de la carte précédente, restée ouverte
+
+    def _garder_3d(self):
+        """Fait vivre la fenêtre 3D restée ouverte, ou la ferme si on n'en veut plus."""
+        if self.vue3d is None:
+            return
+        if self.vue3d.fermee:  # fermée avec sa croix
+            self.avec_3d = False
+        if self.avec_3d:
+            self.vue3d.patienter()
+        else:
+            self.vue3d.fermer()
+            self.vue3d = None
 
     def choisir(self):
         """Affiche les cartes jusqu'au choix. Renvoie les infos de la carte, ou None."""
@@ -135,6 +148,7 @@ class Accueil:
                             return carte
             self._dessiner(temps)
             pygame.display.flip()
+            self._garder_3d()
 
     def _basculer_3d(self):
         if self.panda3d:

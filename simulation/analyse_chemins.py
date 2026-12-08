@@ -58,8 +58,11 @@ class Chemin:
         return sum(len(lieu.fourmis_dans_racine) for lieu in lieux)
 
 
-def dijkstra(depart, arrivee, cout=cout_longueur):
-    """Le meilleur chemin selon "cout", ou None. Complexité O((N + A) log N)."""
+def dijkstra(depart, arrivee, cout=cout_longueur, compteur=None):
+    """Le meilleur chemin selon "cout", ou None. Complexité O((N + A) log N).
+
+    "compteur" (un Counter) reçoit le nombre de tunnels examinés.
+    """
     ordre = count()
     a_visiter = [(0.0, next(ordre), depart)]
     meilleur = {depart: 0.0}
@@ -71,6 +74,8 @@ def dijkstra(depart, arrivee, cout=cout_longueur):
         if distance > meilleur[noeud]:
             continue  # une entrée périmée : un chemin plus court a déjà été trouvé
         for arete in noeud.aretes:
+            if compteur is not None:
+                compteur["tunnels"] += 1
             voisin = arete.get_autre_noeud(noeud)
             nouvelle = distance + cout(arete, voisin)
             if nouvelle < meilleur.get(voisin, float("inf")):

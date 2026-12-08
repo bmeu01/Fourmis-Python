@@ -166,6 +166,17 @@ La fermer ne change pas la partie.
 | V | voir par les yeux de la fourmi suivie |
 | Échap | arrêter de suivre |
 | L | montrer ou cacher la légende |
+| S | montrer ou cacher les statistiques |
+
+La légende et les statistiques ont un bouton **Fermer**. Quand un panneau est
+fermé, un bouton **Légende (L)** ou **Stats (S)** le rouvre.
+
+Le bouton **Cartes** de la fenêtre 2D garde la même fenêtre 3D. Elle montre
+ensuite la carte choisie.
+
+**Statistiques en 3D.** Le panneau donne la comparaison décrite plus bas. Les trois
+chemins sont dessinés sur le terrain. Les boutons changent le nid et la
+destination.
 
 **Suivre une fourmi.** La caméra se place derrière une fourmi prise au hasard.
 Retapez le même chiffre pour suivre une autre fourmi. Une ligne en haut donne son
@@ -218,7 +229,7 @@ Le détail est dans [rendu_3d/LISEZMOI.md](rendu_3d/LISEZMOI.md).
 
 ### Les équipes
 
-Chaque nid forme une équipe avec sa couleur. Les équipes partagent les sources de
+Chaque nid forme une équipe avec sa couleur. Les équipes partagent les salles de
 nourriture. Chaque équipe a ses propres phéromones. Une fourmi dépose la
 nourriture seulement dans son nid.
 
@@ -252,10 +263,10 @@ Dans un tunnel, il bloque le passage.
 
 ### La nourriture
 
-Une source contient un nombre d'unités, écrit sous elle. Une source vide devient
-une salle normale.
+Une salle de nourriture contient un nombre d'unités, écrit sous elle. Quand elle
+est vide, elle devient une salle normale.
 
-1. Une exploratrice vide prend une unité à la source.
+1. Une exploratrice vide prend une unité dans la salle.
 2. Elle rentre au nid et pose des phéromones violettes.
 3. Elle dépose l'unité dans la **réserve** du nid.
 
@@ -268,7 +279,7 @@ Une fourmi a 300 points d'énergie. Chaque tunnel lui coûte sa longueur.
 Au nid, une fourmi mange toujours, et c'est gratuit. Ailleurs, elle mange
 seulement sous 90 points, quand elle arrive dans une salle :
 
-1. Si la salle est une source, elle mange une unité de la source.
+1. Si la salle contient de la nourriture, elle en mange une unité.
 2. Sinon, si elle porte une unité, elle la mange.
 
 Sous 90 points, les pompiers, les guerrières et les voleuses rentrent au nid.
@@ -289,6 +300,9 @@ calculent leur chemin.
 
 Une exploratrice chargée remonte d'abord son propre chemin. Elle retient ce chemin
 sans les boucles.
+
+Une exploratrice chargée peut être enfermée entre deux salles, par exemple par
+l'acide. Elle attend alors qu'un passage s'ouvre.
 
 Dans chaque salle, elle choisit le tunnel où la phéromone est la plus forte. Elle
 évite le demi-tour. Une fois sur dix, elle choisit au hasard pour découvrir
@@ -363,10 +377,47 @@ O((N + A) log N). Le programme refait le calcul dans chaque salle. Les guerrièr
 ## Les statistiques
 
 Le bouton **Statistiques** (touche S) répond à une question : les fourmis
-trouvent-elles le bon chemin ? Une étape est un tunnel traversé.
+trouvent-elles le bon chemin ? L'écran a deux onglets.
 
-1. Choisissez une équipe en haut.
-2. Choisissez une source à gauche, avec la souris ou les flèches haut et bas.
+### Onglet Comparaison
+
+Il compare trois méthodes pour aller d'un nid à une salle. Il fonctionne avant le
+lancement et pendant la partie.
+
+1. Choisissez le nid de départ.
+2. Choisissez une destination : une salle de nourriture, ou **Salle lointaine au hasard**.
+3. Attendez la fin de l'essai des fourmis. Il dure quelques secondes.
+
+| Méthode | Comment elle trouve le chemin |
+|---|---|
+| Fourmis + phéromones | 25 exploratrices cherchent sur une copie du terrain, sans acide ni faim |
+| Dijkstra : plus court | elle connaît toute la carte et additionne les longueurs |
+| Dijkstra : moins encombré | elle ajoute le coût de la foule |
+
+| Ligne du tableau | Sens |
+|---|---|
+| Longueur, tunnels, occupation | la qualité du chemin trouvé |
+| Temps de calcul mesuré | le temps pris sur votre ordinateur |
+| Complexité | O(T × d) pour les fourmis, O((N + A) log N) pour Dijkstra |
+| Avec les chiffres | la formule remplie avec les valeurs de la carte |
+| Opérations | le résultat de ce calcul |
+
+N est le nombre de salles. A est le nombre de tunnels. T est le nombre de pas de
+toutes les fourmis. d est le nombre moyen de tunnels regardés à chaque pas. Le
+logarithme est en base 2.
+
+La complexité donne un ordre de grandeur. Elle n'est pas un compte exact.
+
+L'essai des fourmis s'arrête après 150 arrivées, ou après 600 secondes simulées.
+Leur chemin est le plus pris lors des 30 dernières arrivées, sans les boucles.
+
+### Onglet Allers de la partie
+
+Il mesure les trajets de la partie en cours. Une étape est un tunnel traversé.
+
+1. Lancez la simulation.
+2. Choisissez une équipe en haut.
+3. Choisissez une salle de nourriture à gauche, avec la souris ou les flèches haut et bas.
 
 | Partie | Ce qu'elle montre |
 |---|---|
@@ -393,7 +444,7 @@ meilleures combinaisons de chaque carte ont été rejouées huit fois.
 | Le grand terrain | 25 | 2 | 8 | 4 | 9 min |
 | Petit exemple | 8 | 1 | 0 | 0 | la partie ne finit pas |
 
-Ces tests ont été faits avant la correction des marécages.
+Ces tests ont été faits avant les corrections des allers-retours.
 
 Les tests montrent que :
 
@@ -419,10 +470,12 @@ model/statistiques.py             les chiffres d'une équipe
 simulation/moteur_simulation.py   fait avancer la partie
 simulation/bilan.py               le bilan de fin
 simulation/analyse_chemins.py     les comparaisons de chemins
+simulation/duel.py                fourmis contre Dijkstra
 ui_pygame/lanceur.py              ouvre la fenêtre 2D
 ui_pygame/accueil.py              le choix de la carte
 ui_pygame/application.py          le panneau, la carte, la souris et le clavier
 ui_pygame/ecran_stats.py          l'écran de statistiques
+ui_pygame/onglet_duel.py          l'onglet Comparaison
 ui_pygame/legende.py              la légende
 ui_pygame/sprites.py              le dessin des fourmis
 ui_pygame/decor.py                les tunnels, salles, nids, fleurs et pontons
@@ -435,6 +488,7 @@ ui_3d/maillages.py                les formes envoyées à Panda3D
 ui_3d/formes.py                   les formes de base
 ui_3d/brume.py                    la brume, avec un shader GLSL
 ui_3d/fourmis_3d.py               les fourmis en 3D
+ui_3d/panneau_stats.py            les statistiques dans la vue 3D
 rendu_3d/                         le rendu Blender et le calcul du relief
 ```
 
