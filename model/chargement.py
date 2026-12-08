@@ -40,6 +40,12 @@ def charger_json(chemin):
     for d in donnees.get("zones", []):
         graph.ajouter_zone(_lire_zone(d, noeuds_par_id))
 
+    # La portée maximale d'attaque des guerrières, en arêtes depuis un nid ennemi
+    portee = donnees.get("portee_attaque", graph.portee_attaque)
+    if not isinstance(portee, int) or portee < 1:
+        raise ValueError(f"portee_attaque doit être un entier au moins égal à 1 : {portee!r}")
+    graph.portee_attaque = portee
+
     return graph, positions
 
 
@@ -50,8 +56,9 @@ PRESET_PAR_DEFAUT = {"exploratrices": 10, "pompiers": 2, "guerrieres": 1, "voleu
 def infos_carte(chemin):
     """Lit la présentation d'une carte, sans construire le graphe.
 
-    Un fichier peut avoir en plus "nom", "description" et "preset" (les
-    effectifs conseillés pour chaque type de fourmi, par nid).
+    Un fichier peut avoir en plus "nom", "description", "preset" (les
+    effectifs conseillés pour chaque type de fourmi, par nid) et
+    "portee_attaque" (à combien d'arêtes d'un nid ennemi une guerrière attaque).
     """
     with open(chemin, encoding="utf-8") as fichier:
         donnees = json.load(fichier)

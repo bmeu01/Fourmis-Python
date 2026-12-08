@@ -2,15 +2,17 @@
 
 Comment elle vit :
 1. elle patrouille au hasard dans le graphe (sans poser de phéromone) ;
-2. après un temps tiré au hasard, elle prépare une attaque : elle choisit un
-   noeud du côté ennemi, assez proche d'un nid ennemi, que personne d'autre
-   n'a déjà choisi ;
+2. après un temps tiré au hasard, elle prépare une attaque. Pour chaque équipe
+   ennemie encore en jeu, elle regarde les noeuds à portée de son nid (au plus
+   graph.portee_attaque arêtes, lu dans le JSON) qu'elle peut atteindre. Parmi
+   les équipes qu'elle peut attaquer, elle en tire une au hasard, puis un noeud
+   de cette équipe que personne d'autre n'a déjà choisi ;
 3. elle y va par le plus court chemin et y verse son acide ;
 4. elle recommence à patrouiller, et un nouveau temps au hasard démarre.
 
-Si elle ne peut pas attaquer (aucune cible qu'elle puisse atteindre, ou le
-chemin se bouche en route), elle n'insiste pas : elle patrouille et retente
-au prochain temps d'attente.
+Si elle ne peut attaquer aucune équipe (aucune cible qu'elle puisse atteindre,
+ou le chemin se bouche en route), elle ne reste pas bloquée : elle patrouille,
+un nouveau temps d'attente démarre, et elle ne retente qu'à la fin de celui-ci.
 
 Elle n'entre jamais dans une zone fleurie : ses pattes piétineraient les fleurs.
 
@@ -25,8 +27,6 @@ from model.fourmis import SEUIL_FAIM, Fourmis
 # Secondes de promenade avant une attaque, tirées au hasard entre ces deux valeurs
 ATTENTE_MIN = 5
 ATTENTE_MAX = 20
-# Une cible est à au plus PORTEE arêtes d'un nid ennemi
-PORTEE = 2
 
 
 class Guerriere(Fourmis):
@@ -54,20 +54,24 @@ class Guerriere(Fourmis):
     # ---------- Le choix de la cible ----------
 
     def cibles_possibles(self, graph):
-        """Les noeuds proches d'un nid ennemi, et plus près de lui que de son propre nid."""
+        """Pour chaque équipe ennemie encore en jeu, les noeuds à portée de son nid
+        (au plus graph.portee_attaque arêtes) et plus près de lui que de son propre nid.
+        Renvoie un dictionnaire {nid ennemi: [noeuds]}."""
         chez_moi = graph.distances_en_aretes(self.nid)
-        cibles = []
+        cibles = {}
         for nid in graph.nids:
-            if nid is self.nid:
-                continue
+            if nid is self.nid or nid.stats.temps_elimination is not None:
+                continue  # pas son propre nid, ni une équipe déjà éliminée
             chez_eux = graph.distances_en_aretes(nid)
+            noeuds = []
             for noeud, distance in chez_eux.items():
-                proche = distance <= PORTEE
+                proche = distance <= graph.portee_attaque
                 cote_ennemi = distance < chez_moi.get(noeud, float("inf"))
                 # Pas les nids, ni le marécage (on s'y perd), ni les zones fleuries
                 interdit = noeud in graph.nids or noeud.zone is not None or noeud.est_fleuri()
                 if proche and cote_ennemi and not interdit:
-                    cibles.append(noeud)
+                    noeuds.append(noeud)
+            cibles[nid] = noeuds
         return cibles
 
     def cibles_prises(self, graph):
@@ -91,14 +95,24 @@ class Guerriere(Fourmis):
         return vus
 
     def choisirCible(self, graph):
-        """Tire au hasard une cible libre et atteignable. Si toutes sont prises, une
-        cible atteignable quelconque ; s'il n'y en a aucune, pas de cible."""
+        """Tire au hasard une équipe qu'elle peut attaquer, puis une cible libre de
+        cette équipe. Si toutes ses cibles sont prises, une cible quelconque de
+        cette équipe ; si aucune équipe n'est attaquable, pas de cible."""
         atteignables = self.atteignables()
-        possibles = [n for n in self.cibles_possibles(graph) if n in atteignables]
+        # Les équipes qui ont au moins une cible atteignable d'ici
+        par_equipe = {}
+        for nid, noeuds in self.cibles_possibles(graph).items():
+            possibles = [n for n in noeuds if n in atteignables]
+            if possibles:
+                par_equipe[nid] = possibles
+        if not par_equipe:
+            self.cible = None
+            return
+        # Chaque équipe attaquable a la même chance, quel que soit son nombre de cibles
+        possibles = par_equipe[random.choice(list(par_equipe))]
         prises = self.cibles_prises(graph)
         libres = [n for n in possibles if n not in prises]
-        choix = libres or possibles  # "or" prend "possibles" si "libres" est vide
-        self.cible = random.choice(choix) if choix else None
+        self.cible = random.choice(libres or possibles)  # "or" prend "possibles" si "libres" est vide
 
     def finirAttaque(self):
         """Elle repart se promener. Un nouveau temps au hasard démarre."""
@@ -132,8 +146,9 @@ class Guerriere(Fourmis):
                 self.choisirCible(graph)
             if self.cible is not None and self.deplacementDijkstra({self.cible}):
                 return
-            # Aucune cible atteignable, ou le chemin s'est bouché en route : pas d'attaque
-            # cette fois, elle patrouille et retentera au prochain temps d'attente
+            # Aucune équipe attaquable, ou le chemin s'est bouché en route : pas
+            # d'attaque cette fois. finirAttaque() relance le temps d'attente : elle
+            # patrouille et ne retentera qu'à la fin de celui-ci, pas tout de suite.
             self.finirAttaque()
 
         self.patrouiller()

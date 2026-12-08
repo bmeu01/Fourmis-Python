@@ -57,7 +57,7 @@ def graphe_vers_dict(graph, positions):
             "noeuds": [str(n.id) for n in zone.liste_noeuds if n in graph.noeuds],
         })
 
-    return {"noeuds": noeuds, "aretes": aretes, "zones": zones}
+    return {"portee_attaque": graph.portee_attaque, "noeuds": noeuds, "aretes": aretes, "zones": zones}
 
 
 def ecrire_json(donnees, chemin):

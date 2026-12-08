@@ -2,6 +2,7 @@
   "nom": "Petit exemple",
   "description": "Un seul nid, une nourriture et quatre salles. Pour comprendre les règles et tester vite.",
   "preset": {"exploratrices": 8, "pompiers": 1, "guerrieres": 0, "voleuses": 0},
+  "portee_attaque": 2,
   "noeuds": [
     {
       "id": "00000000-0000-0000-0000-00000000000a",

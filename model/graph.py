@@ -4,6 +4,10 @@ import random
 
 from model.racine import COEF_ACIDE
 
+# Portée d'attaque des guerrières si la carte n'en donne pas : une cible est
+# à au plus 2 arêtes d'un nid ennemi
+PORTEE_ATTAQUE = 2
+
 
 class Graph:
     def __init__(self):
@@ -13,6 +17,7 @@ class Graph:
         self.fourmis = []
         self.zones = []  # les zones spéciales, par exemple le marécage
         self.coef_acide = COEF_ACIDE
+        self.portee_attaque = PORTEE_ATTAQUE  # lue dans le JSON ("portee_attaque")
 
     # Les méthodes "ajouter" ignorent None et les éléments déjà présents
     def ajouter_noeud(self, noeud):
