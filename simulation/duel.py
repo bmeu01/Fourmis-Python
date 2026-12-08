@@ -63,6 +63,11 @@ class _FourmiSansFaim(Exploratrice):
         self.manger()
 
 
+def forme_carte(graph):
+    """Change dès qu'on ajoute une salle ou un tunnel."""
+    return len(graph.noeuds), len(graph.aretes), sum(a.double_sens for a in graph.aretes)
+
+
 def distances_en_tunnels(depart):
     """{noeud: nombre de tunnels depuis "depart"}, en respectant les sens uniques."""
     distances = {depart: 0}
@@ -279,7 +284,7 @@ class Comparateur:
     def preparer(self):
         """Complète les choix et crée la comparaison si besoin. Renvoie le Duel ou None."""
         graph = self.graph
-        forme = (len(graph.noeuds), len(graph.aretes), sum(a.double_sens for a in graph.aretes))
+        forme = forme_carte(graph)
         if forme != self._forme:
             self._forme, self.duel = forme, None
         if self.nid not in graph.nids:

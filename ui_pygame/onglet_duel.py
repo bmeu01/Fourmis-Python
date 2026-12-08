@@ -121,7 +121,7 @@ class OngletDuel:
             self._dessiner_explications(ecran, duel, pygame.Rect(carte.right + 18, bas.y,
                                                                  bas.right - carte.right - 18, bas.h))
 
-    def _dessiner_choix(self, ecran, duel, zone):
+    def _dessiner_choix(self, ecran, duel, zone, mini_carte=True):
         """L'équipe, puis la destination. Renvoie le bas de la partie."""
         graph, comparateur = self.app.graph, self.app.comparateur
         etiquette, y = 110, zone.y
@@ -152,8 +152,9 @@ class OngletDuel:
         y += 38
         sorte = "une salle qui contient des graines" if isinstance(duel.cible, Nourriture) else "une salle ordinaire"
         distance = "aucun chemin" if duel.distance_tunnels is None else f"au moins {duel.distance_tunnels} tunnel(s)"
-        self.stats._texte(ecran, f"{nom_salle(graph, duel.cible)} est {sorte}, à {distance} du nid. Elle est "
-                          "entourée en or sur la mini-carte.", "aide", C.TEXTE_DOUX, topleft=(zone.x, y))
+        suite = " Elle est entourée en or sur la mini-carte." if mini_carte else ""
+        self.stats._texte(ecran, f"{nom_salle(graph, duel.cible)} est {sorte}, à {distance} du nid.{suite}",
+                          "aide", C.TEXTE_DOUX, topleft=(zone.x, y))
         return y + 22
 
     def _dessiner_tableau(self, ecran, duel, zone, y):

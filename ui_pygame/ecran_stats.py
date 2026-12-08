@@ -1,8 +1,8 @@
 """L'écran de statistiques : les fourmis trouvent-elles le bon chemin ?
 
 Il a trois onglets. "Comparaison" (voir onglet_duel.py) oppose les fourmis à
-Dijkstra vers une destination choisie. "Toutes les cartes" (voir
-onglet_cartes.py) montre comment leur travail grandit avec la taille de la carte.
+Dijkstra vers une destination choisie. "Cette carte" (voir onglet_carte.py)
+répète cet essai et garde les valeurs médianes.
 "Allers de la partie" mesure les trajets de la simulation en cours, décrits
 ci-dessous.
 
@@ -27,7 +27,7 @@ import pygame
 
 from simulation.duel import nom_salle
 from ui_pygame import couleurs as C
-from ui_pygame import onglet_cartes
+from ui_pygame import onglet_carte
 from ui_pygame import widgets as W
 from ui_pygame.decor import couleur_equipe
 from ui_pygame.onglet_duel import OngletDuel
@@ -95,7 +95,7 @@ class EcranStatistiques:
         self.btn_onglets = [
             W.Bouton(texte, lambda o=onglet: setattr(app, "onglet_stats", o),
                      enfonce=lambda o=onglet: app.onglet_stats == o)
-            for onglet, texte in (("comparaison", "Comparaison"), ("cartes", "Toutes les cartes"),
+            for onglet, texte in (("comparaison", "Comparaison"), ("carte", "Cette carte"),
                                   ("allers", "Allers de la partie"))
         ]
         self.duel = OngletDuel(self)
@@ -124,10 +124,8 @@ class EcranStatistiques:
             for bouton in (self.btn_fermer, self.btn_carte, *self.btn_onglets):
                 if bouton.clic(ev.pos):
                     return
-        elif self.app.onglet_stats == "comparaison":
+        elif self.app.onglet_stats in ("comparaison", "carte"):  # les mêmes boutons de choix
             self.duel.evenement(ev)
-        elif self.app.onglet_stats == "cartes":
-            return  # rien à choisir dans cet onglet
         elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_UP, pygame.K_DOWN) and self.lignes:
             sources = [n for _, n in self.lignes]
             i = sources.index(self.nourriture) if self.nourriture in sources else 0
@@ -166,9 +164,9 @@ class EcranStatistiques:
         if self.app.onglet_stats == "comparaison":
             self.duel.dessiner(ecran, pygame.Rect(r.x + MARGE, r.y + 102, r.w - 2 * MARGE, r.h - 102 - MARGE))
             return
-        if self.app.onglet_stats == "cartes":
-            onglet_cartes.dessiner(self, ecran, pygame.Rect(r.x + MARGE, r.y + 102, r.w - 2 * MARGE,
-                                                           r.h - 102 - MARGE))
+        if self.app.onglet_stats == "carte":
+            onglet_carte.dessiner(self, ecran, pygame.Rect(r.x + MARGE, r.y + 102, r.w - 2 * MARGE,
+                                                          r.h - 102 - MARGE))
             return
         if analyse is None or self.nid is None:
             self._texte(ecran, "Lancez la simulation pour mesurer les trajets des fourmis.", "bouton", C.TEXTE,

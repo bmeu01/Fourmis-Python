@@ -17,9 +17,9 @@ from model.noeud import Noeud
 from model.nourriture import Nourriture
 from simulation.bilan import Bilan
 from simulation.duel import Comparateur, nom_salle
+from simulation.etude_carte import EtudeCarte
 from simulation.moteur_simulation import MoteurSimulation
 from ui_pygame import couleurs as C
-from ui_pygame import onglet_cartes
 from ui_pygame import widgets as W
 from ui_pygame.decor import Terrain, bornes, couleur_equipe
 from ui_pygame.dessin import texte_ombre
@@ -195,6 +195,7 @@ class Application:
         self.comparateur = Comparateur(graph)  # fourmis contre Dijkstra, aussi montré en 3D
         self.onglet_stats = "comparaison"
         self.duel_affiche = False  # les trois chemins de la comparaison sont dessinés
+        self.etude = None  # les valeurs médianes de l'onglet "Cette carte"
         self.vue3d = None  # la fenêtre 3D (Panda3D), quand elle est ouverte
 
         self.polices = polices or creer_polices()
@@ -483,8 +484,19 @@ class Application:
         en_3d = self.vue3d is not None and self.vue3d.stats_ouvertes
         if en_2d or en_3d or self.duel_affiche:
             self.comparateur.avancer(duree)
-        if self.ecran_stats is not None and self.onglet_stats == "cartes":
-            onglet_cartes.etude().avancer()
+        if self.ecran_stats is not None and self.onglet_stats == "carte":
+            etude = self.etude_courante()
+            if etude is not None:
+                etude.avancer()
+
+    def etude_courante(self):
+        """L'étude de cette carte, pour le départ et la destination choisis. None sans destination."""
+        duel = self.comparateur.preparer()
+        if duel is None:
+            return None
+        if self.etude is None or not self.etude.correspond(duel):
+            self.etude = EtudeCarte(self.graph, duel.nid, duel.cible)
+        return self.etude
 
     def _basculer_en_avant(self, nid):
         """Met une équipe en avant, ou l'enlève. Sans équipe en avant, toutes sont nettes."""
