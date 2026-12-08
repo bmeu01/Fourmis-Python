@@ -377,7 +377,7 @@ O((N + A) log N). Le programme refait le calcul dans chaque salle. Les guerrièr
 ## Les statistiques
 
 Le bouton **Statistiques** (touche S) répond à une question : les fourmis
-trouvent-elles le bon chemin ? L'écran a deux onglets.
+trouvent-elles le bon chemin ? L'écran a trois onglets.
 
 ### Onglet Comparaison
 
@@ -410,6 +410,29 @@ La complexité donne un ordre de grandeur. Elle n'est pas un compte exact.
 
 L'essai des fourmis s'arrête après 150 arrivées, ou après 600 secondes simulées.
 Leur chemin est le plus pris lors des 30 dernières arrivées, sans les boucles.
+
+### Onglet Toutes les cartes
+
+Il montre comment le travail grandit avec la taille de la carte. Pour chaque carte
+du dossier `data`, il lance 7 essais. Chaque essai va du premier nid à sa
+nourriture la plus éloignée. Le tableau et les barres donnent les valeurs
+médianes.
+
+Le calcul commence à l'ouverture de l'onglet. Il dure moins d'une minute. Il se
+met en pause quand vous quittez l'onglet. Les chiffres changent un peu d'une fois
+à l'autre, car les fourmis marchent en partie au hasard.
+
+| Colonne | Sens |
+|---|---|
+| Dijkstra | (N + A) × log2 N |
+| Fourmis : 1re arrivée | T × d jusqu'à la première fourmi arrivée |
+| Fourmis : essai entier | T × d pour tout l'essai |
+| Rapport | essai entier ÷ Dijkstra |
+| Chemin en plus | la longueur en trop du chemin des fourmis |
+| Arrivées | le nombre d'arrivées pendant l'essai |
+
+Le rapport baisse sur la grande carte, mais ce n'est pas une preuve. L'essai est
+coupé à 600 secondes simulées, avec peu d'arrivées.
 
 ### Onglet Allers de la partie
 
@@ -471,11 +494,13 @@ simulation/moteur_simulation.py   fait avancer la partie
 simulation/bilan.py               le bilan de fin
 simulation/analyse_chemins.py     les comparaisons de chemins
 simulation/duel.py                fourmis contre Dijkstra
+simulation/etude_cartes.py        le même essai sur chaque carte
 ui_pygame/lanceur.py              ouvre la fenêtre 2D
 ui_pygame/accueil.py              le choix de la carte
 ui_pygame/application.py          le panneau, la carte, la souris et le clavier
 ui_pygame/ecran_stats.py          l'écran de statistiques
 ui_pygame/onglet_duel.py          l'onglet Comparaison
+ui_pygame/onglet_cartes.py        l'onglet Toutes les cartes
 ui_pygame/legende.py              la légende
 ui_pygame/sprites.py              le dessin des fourmis
 ui_pygame/decor.py                les tunnels, salles, nids, fleurs et pontons

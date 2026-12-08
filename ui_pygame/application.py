@@ -19,6 +19,7 @@ from simulation.bilan import Bilan
 from simulation.duel import Comparateur, nom_salle
 from simulation.moteur_simulation import MoteurSimulation
 from ui_pygame import couleurs as C
+from ui_pygame import onglet_cartes
 from ui_pygame import widgets as W
 from ui_pygame.decor import Terrain, bornes, couleur_equipe
 from ui_pygame.dessin import texte_ombre
@@ -482,6 +483,8 @@ class Application:
         en_3d = self.vue3d is not None and self.vue3d.stats_ouvertes
         if en_2d or en_3d or self.duel_affiche:
             self.comparateur.avancer(duree)
+        if self.ecran_stats is not None and self.onglet_stats == "cartes":
+            onglet_cartes.etude().avancer()
 
     def _basculer_en_avant(self, nid):
         """Met une équipe en avant, ou l'enlève. Sans équipe en avant, toutes sont nettes."""
