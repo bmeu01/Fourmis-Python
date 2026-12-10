@@ -722,6 +722,7 @@ class Application:
             if self.etat == GameState.SIMULATION:
                 self.moteur.vitesse = self.vitesse
                 self.moteur.tick(duree)
+                self.effets.traces.actualiser()
                 if self.vitesse > 0:
                     self.compteur_images += 1
                     self.temps += duree

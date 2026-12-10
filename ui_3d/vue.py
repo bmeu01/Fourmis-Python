@@ -653,9 +653,11 @@ class Vue3D:
                     if salle.marecage is not None:  # au-dessus de l'eau d'une salle du marécage
                         dans = np.hypot(xy[:, 0] - salle.x, xy[:, 1] - salle.y) < salle.rayon
                         z[dans] = np.maximum(z[dans], G.NIVEAU_EAU + 0.012)
-                # La phase grandit le long du chemin : une vague de lumière court sur la traînée
+                # La phase grandit le long du chemin : une vague de lumière court sur la traînée.
+                # "depuis_depart" : la fraction de chaque point, comptée depuis le départ de l'arête
+                depuis_depart = s if d.salle_de.get(arete.depart) is tunnel.depart else 1 - s
                 self.traces.append((arete, sorte, np.column_stack([xy, z]), s * longueur / 0.05,
-                                    np.array(M.lineaire(couleur))))
+                                    np.array(M.lineaire(couleur)), depuis_depart))
         self.couche_halos = B.couche(self.monde, "intoxication", 14)
         self.couche_bulles = B.couche(self.monde, "bulles", 15, montee=0.09, anneau=True)
 
@@ -889,7 +891,8 @@ class Vue3D:
     def _mettre_a_jour_pheromones(self):
         en_avant = self.app.en_avant
         halos, filets = [[], [], [], []], [[], [], [], []]
-        for arete, sorte, centres, phases, couleur in self.traces:
+        parcourue = self.app.effets.traces
+        for arete, sorte, centres, phases, couleur, depuis_depart in self.traces:
             nettes = estompees = 0.0
             for (nid, type_pheromone), pheromone in arete.pheromones.items():
                 if type_pheromone is sorte:
@@ -904,6 +907,13 @@ class Vue3D:
                 q, taille, alpha = 0.0, 0.02, 0.1
             else:
                 continue
+            # Seulement la partie que la fourmi a déjà parcourue (depuis un bout, ou les deux)
+            p_depart, p_arrivee = parcourue.parts(arete, sorte)
+            if p_depart + p_arrivee < 1:
+                garder = (depuis_depart <= p_depart) | (depuis_depart >= 1 - p_arrivee)
+                if not garder.any():
+                    continue
+                centres, phases = centres[garder], phases[garder]
             n = len(centres)
             m = len(centres[::3])  # la brume autour : moins de nuages, plus grands
             for liste, valeurs in zip(halos, (centres[::3], np.full(m, taille), np.tile((*couleur, alpha), (m, 1)),

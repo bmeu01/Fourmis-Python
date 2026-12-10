@@ -11,6 +11,7 @@ from model.nourriture import Nourriture
 from ui_pygame import couleurs as C
 from ui_pygame.decor import rayon_salle
 from ui_pygame.dessin import bande, disque, ellipse, texte_ombre
+from ui_pygame.traces_progressives import TracesProgressives
 
 RAYON_EAU = 62
 DEMI_LARGEUR_EAU = 42
@@ -32,6 +33,7 @@ class Effets:
     def __init__(self, graph, positions):
         self.graph = graph
         self.positions = positions
+        self.traces = TracesProgressives(graph)  # la part de chaque trace déjà parcourue
         self.halo = self._creer_halo()
         self.halos = {}  # {diamètre: halo à cette taille}
         self.calque = None  # image transparente de la taille de l'écran, pour l'acide
@@ -132,6 +134,7 @@ class Effets:
                 continue
             a = (a[0] + ux * ra, a[1] + uy * ra)
             b = (b[0] - ux * rb, b[1] - uy * rb)
+            visible = longueur - ra - rb  # la fourmi va de centre à centre, la trace de bord à bord
             for type_pheromone, (couleur, cote) in TRAITS_PHEROMONES.items():
                 nettes = estompees = 0.0
                 for (nid, sorte), pheromone in arete.pheromones.items():
@@ -143,12 +146,25 @@ class Effets:
                         nettes += pheromone.quantite
                 d = ECART_PHEROMONE * z * cote
                 debut, fin = (a[0] + nx * d, a[1] + ny * d), (b[0] + nx * d, b[1] + ny * d)
-                if estompees > 0 and nettes <= 0:
-                    # Presque fondue dans le sol : la trace d'une équipe qui n'est pas en avant
-                    pygame.draw.line(ecran, C.melanger(couleur, C.FOND_GALERIE, 0.8), debut, fin, max(1, round(z)))
-                if nettes > 0:
-                    largeur = max(1, round((1 + 2.5 * min(nettes, QUANTITE_AFFICHEE_MAX) / QUANTITE_AFFICHEE_MAX) * z))
-                    pygame.draw.line(ecran, couleur, debut, fin, largeur)
+                # Seulement la partie déjà parcourue : depuis le départ, et depuis l'arrivée
+                p_depart, p_arrivee = self.traces.parts(arete, type_pheromone)
+                t_depart = min(max((p_depart * longueur - ra) / visible, 0.0), 1.0)
+                t_arrivee = min(max((p_arrivee * longueur - rb) / visible, 0.0), 1.0)
+                if t_depart + t_arrivee >= 1:
+                    morceaux = [(debut, fin)]
+                else:
+                    morceaux = [(debut, _entre(debut, fin, t_depart)), (_entre(fin, debut, t_arrivee), fin)]
+                for m_debut, m_fin in morceaux:
+                    if m_debut == m_fin:
+                        continue
+                    if estompees > 0 and nettes <= 0:
+                        # Presque fondue dans le sol : la trace d'une équipe qui n'est pas en avant
+                        pygame.draw.line(ecran, C.melanger(couleur, C.FOND_GALERIE, 0.8), m_debut, m_fin,
+                                         max(1, round(z)))
+                    if nettes > 0:
+                        largeur = max(1, round((1 + 2.5 * min(nettes, QUANTITE_AFFICHEE_MAX)
+                                                / QUANTITE_AFFICHEE_MAX) * z))
+                        pygame.draw.line(ecran, couleur, m_debut, m_fin, largeur)
 
     # ---------- L'acide ----------
 
@@ -232,3 +248,8 @@ class Effets:
         if part > 0.003:
             pygame.draw.arc(ecran, (110, 220, 70), rect, math.pi / 2 - 2 * math.pi * part, math.pi / 2, max(2, round(3 * z)))
         texte_ombre(ecran, polices["petite"], str(source.quantite), C.TEXTE, (x, y + r + 9 * z))
+
+
+def _entre(p, q, t):
+    """Le point à la fraction t du segment de p à q."""
+    return (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
