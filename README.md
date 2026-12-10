@@ -1,59 +1,81 @@
 # Une fourmilière simulée en Python
 
-Ce projet dessine une fourmilière et fait marcher des fourmis dedans.
-L'affichage utilise `pygame-ce`, plus fluide et plus joli que `tkinter`. Une
-**vue 3D** (Panda3D) peut s'ouvrir en plus, dans une deuxième fenêtre.
+Ce projet simule des équipes de fourmis dans une fourmilière.
+Chaque équipe cherche de la nourriture, se défend et attaque les autres.
 
-## Installer puis lancer
+La fenêtre principale est en 2D (`pygame-ce`). Une vue 3D (Panda3D) peut s'ouvrir
+à côté. Un rendu Blender existe aussi.
+
+## Installer
+
+Faites ces étapes une seule fois, depuis le dossier du projet.
+
+### Linux
+
+1. Créez un environnement Python. Si le dossier `.venv` existe déjà, passez à l'étape 2.
+
+   ```bash
+   /usr/bin/python3 -m venv .venv
+   ```
+
+2. Installez les bibliothèques.
+
+   ```bash
+   .venv/bin/python -m pip install -r requirements.txt
+   ```
+
+Si l'étape 1 échoue sur Ubuntu, installez d'abord le paquet `python3-venv`.
+
+### Windows
 
 ```bash
 python -m pip install -r requirements.txt
-python main.py
 ```
 
-`requirements.txt` installe aussi Panda3D, panda3d-simplepbr et numpy, pour la vue 3D.
-Elle est facultative : sans eux, tout le reste marche et la case de la vue 3D est grisée.
+## Lancer
 
-Pour ouvrir la vue 3D dès le départ (sinon, cochez la case de l'accueil) :
+Les commandes ci-dessous sont pour Linux. Sous Windows, remplacez
+`.venv/bin/python` par `python`.
+
+Ouvrir l'écran de choix de la carte :
 
 ```bash
-python main.py --3d
+.venv/bin/python main.py
 ```
 
-L'ancienne fenêtre `tkinter` existe toujours, sans rien à installer :
+Ouvrir aussi la vue 3D :
 
 ```bash
-python main.py --tk
+.venv/bin/python main.py --3d
 ```
 
-`python main.py` ouvre toujours la fenêtre pygame. Si le Python utilisé n'a pas
-`pygame-ce` (par exemple celui de MSYS2 qu'utilisent certains éditeurs), le
-programme se relance tout seul avec un autre Python de l'ordinateur qui l'a. S'il
-n'en trouve aucun, il affiche la commande d'installation.
+Ouvrir directement une carte :
 
-Sous Linux, utilisez au besoin:
-```
-/usr/bin/python3 main.py
+```bash
+.venv/bin/python main.py data/graphe_exemple.json
 ```
 
-`python main.py` ouvre d'abord l'**écran d'accueil** : chaque fichier JSON du dossier
-`data` y est une carte, avec sa miniature, sa description et ses effectifs conseillés.
-Cliquez sur une carte (ou tapez son numéro) pour la charger. Le bouton **Cartes** du
-panneau ramène à l'accueil.
+Tester la lecture des cartes :
 
-| Carte | Fichier | Ce qu'elle a |
+```bash
+.venv/bin/python test_chargement.py
+```
+
+Si le Python utilisé n'a pas `pygame-ce`, le programme cherche un autre Python
+qui l'a. S'il n'en trouve aucun, il affiche la commande d'installation.
+
+## Les cartes
+
+L'écran de départ montre chaque fichier du dossier `data`. Cliquez sur une carte
+ou tapez son numéro. Le bouton **Cartes** vous ramène à cet écran.
+
+| Carte | Fichier | Contenu |
 |---|---|---|
-| Les trois royaumes | `graphe_trois_royaumes.json` | 161 salles, 3 équipes, un grand marais de 17 îles au sud et deux petits marécages, un quadrillage 7 × 7 autour du grand grenier |
+| Les trois royaumes | `graphe_trois_royaumes.json` | 161 salles, 3 équipes, 3 marécages |
 | Le grand terrain | `graphe_grand.json` | 57 salles, 2 équipes, 1 marécage |
 | Petit exemple | `graphe_exemple.json` | 4 salles, 1 équipe |
 
-Pour sauter l'accueil et ouvrir directement un fichier :
-
-```bash
-python main.py data/graphe_exemple.json
-```
-
-Un fichier de carte peut avoir, en plus des noeuds, arêtes et zones :
+Un fichier de carte peut aussi donner un nom, une description et des effectifs :
 
 ```json
 "nom": "Les trois royaumes",
@@ -61,414 +83,438 @@ Un fichier de carte peut avoir, en plus des noeuds, arêtes et zones :
 "preset": {"exploratrices": 25, "pompiers": 2, "guerrieres": 4, "voleuses": 2}
 ```
 
+Dans un fichier, un tunnel va dans les deux sens. Ajoutez `"double_sens": false`
+pour garder seulement le sens du départ vers l'arrivée.
+
 ## Utiliser
 
-1. Choisissez **Salle**, **Nid** ou **Nourriture** puis cliquez dans le vide.
-2. Choisissez **Arête** puis cliquez sur le départ et sur l'arrivée.
-3. Réglez le nombre de fourmis de chaque type par nid, de 0 à 200. Le preset de la
-   carte est déjà rempli. Restez appuyé sur **-** ou **+** pour faire défiler (de
-   plus en plus vite), Maj + clic va de 10 en 10, la molette marche aussi. Cliquez
-   sur le nombre pour l'écrire au clavier, puis Entrée.
-4. Cliquez sur **Lancer la simulation**.
-5. Réglez la **Vitesse** de 0 à 20. **Pause** arrête le temps.
-6. **Un pas** met en pause puis avance la simulation de 0,5 seconde à chaque clic.
+### Lancer une partie
+
+1. Choisissez une carte.
+2. Réglez le nombre de fourmis par nid, de 0 à 200.
+3. Cliquez sur **Lancer la simulation**.
+4. Réglez la **Vitesse**.
+
+Les compteurs sont déjà remplis avec les effectifs de la carte. Pour les changer :
+
+- restez appuyé sur **-** ou **+** pour faire défiler.
+- faites Maj + clic pour avancer de 10 en 10.
+- utilisez la molette.
+- ou cliquez sur le nombre, tapez la valeur, puis appuyez sur Entrée.
+
+Le bouton **Un pas** met en pause et avance de 0,5 seconde.
+
+### Modifier le terrain
+
+1. Si une partie tourne, cliquez sur **Arrêter**.
+2. Choisissez **Salle**, **Nid** ou **Nourriture**.
+3. Cliquez dans le vide pour poser l'élément.
+4. Pour un tunnel, choisissez **Arête**.
+5. Cliquez sur la salle de départ, puis sur la salle d'arrivée.
+
+La case **Double sens** est cochée au départ. Décochez-la pour créer un tunnel à
+sens unique. Une flèche montre alors le sens.
+
+La simulation demande au moins un nid et une nourriture. Le programme ne
+sauvegarde pas vos modifications.
+
+### Commandes de la fenêtre 2D
 
 | Commande | Effet |
 |---|---|
-| clic droit (ou molette enfoncée) + glisser, flèches | déplacer la carte |
-| molette sur la carte | zoomer autour de la souris |
+| Clic droit ou molette enfoncée + glisser, flèches | déplacer la carte |
+| Molette | zoomer autour de la souris |
 | F | voir tout le terrain |
-| D | ouvrir / fermer la vue 3D |
-| Espace | pause / reprendre |
-| N | un pas |
-| Entrée | lancer / arrêter |
-| B | revoir le bilan de la dernière partie |
-| S | ouvrir / fermer les statistiques des chemins |
-| V | cacher les chemins dessinés sur la carte |
-| 1 à 5 | mettre une équipe en avant (ou l'enlever) |
-| L | montrer ou cacher la légende des couleurs |
-| 0 | toutes les équipes nettes |
+| D | ouvrir ou fermer la vue 3D |
+| Entrée | lancer ou arrêter |
+| Espace | mettre en pause ou reprendre |
+| N | avancer d'un pas |
+| + et - | changer la vitesse : pause, x0,25, x0,5, x0,75, puis x1 à x20 |
 | A | poser de l'acide |
+| Échap | annuler le tunnel en cours ou le mode acide |
+| 1 à 5 | mettre une équipe en avant |
+| 0 | montrer toutes les équipes |
+| L | montrer ou cacher la légende |
+| S | ouvrir ou fermer les statistiques |
+| V | cacher les chemins dessinés |
+| B | revoir le dernier bilan |
 | C | laisser la dernière équipe continuer seule |
-| + / - | vitesse : pause, x0,25, x0,5, x0,75, puis x1 à x20 |
-| Échap | annuler la galerie en cours ou le mode acide |
 
-La case **Double sens** est cochée au départ. Décochez la pour créer une arête à
-sens unique. Une flèche montre alors le sens.
+### Mettre une équipe en avant
 
-Dans un fichier JSON une arête est à double sens. Ajoutez `"double_sens": false`
-pour la limiter au sens du départ vers l'arrivée.
-
-La simulation demande au moins un nid et une nourriture. Pour modifier le graphe
-pendant qu'elle tourne, cliquez d'abord sur **Arrêter Simulation**.
+Cliquez sur une équipe dans la partie **ÉQUIPES** du panneau. Les autres équipes
+deviennent presque transparentes. Vous pouvez cocher plusieurs équipes. Si aucune
+équipe n'est cochée, toutes sont nettes.
 
 ## La vue 3D
 
-Cochez **Ouvrir aussi la vue 3D (Panda3D)** sous les cartes de l'accueil (ou tapez
-D). Une deuxième fenêtre s'ouvre avec la même partie en 3D, dans le style du
-diorama Blender (`rendu_3d/`) : sable orangé tacheté posé dans une boîte en bois,
-galeries creusées avec leurs rebords, rochers moussus, cailloux, touffes d'herbe,
-champignons crème à pois roses et champignons corail, racines vernies en arche,
-nids (trou, oeufs, drapeau), marécages avec roseaux et nénuphars, tas de graines
-qui diminuent et fourmis brillantes animées.
+Pour l'ouvrir, cochez **Ouvrir aussi la vue 3D (Panda3D)** sur l'écran de départ.
+Vous pouvez aussi appuyer sur D pendant une partie.
 
-Ce que la 3D montre en plus de la 2D :
+La fenêtre 3D montre la même partie que la fenêtre 2D. La fenêtre 2D calcule la
+simulation. Si vous la mettez en pause, la vue 3D s'arrête aussi.
 
-- les **phéromones** sont des traînées de brume, turquoise (déplacement) ou violette
-  (nourriture), avec un filet lumineux au milieu ; une vague de lumière court le long
-  de la traînée, et plus il y a de phéromone, plus la brume est large et dense ;
-- l'**acide** est un nuage vert qui grossit et fonce quand le taux monte. Dans une
-  galerie, il avance depuis la salle d'où il vient et la remplit au moment où il
-  devient assez fort pour gagner la salle d'en face ;
-- une fourmi **intoxiquée** verdit, titube, s'entoure d'un halo vert et laisse monter
-  des bulles ;
-- les **voleuses** sont tout en noir et cagoulées, avec un pied-de-biche rouge dans le
-  dos ; leur foulard, la fente de la cagoule et leur sac de butin sont aux couleurs de
-  l'équipe ;
-- les **guerrières** portent un treillis camouflé, un casque militaire avec une bande
-  aux couleurs de l'équipe et des grenades sur le dos : celle du milieu est l'acide,
-  vert vif tant qu'elle en a ;
-- il n'y a pas de passerelles dans les marécages : les fourmis y nagent, à moitié
-  dans l'eau. (La 2D garde ses pontons.)
-- une fourmi **bloquée** porte un panneau « ! » jaune au-dessus de la tête, comme
-  en 2D.
-
-**Suivre une fourmi** : dans la fenêtre 3D, tapez 1 à 5 pour suivre une fourmi en
-vie de cette équipe, prise au hasard. La caméra se place derrière elle et la suit
-en douceur ; la molette règle la distance. V passe à la vue de ses yeux (juste
-au-dessus de sa tête). Retapez le même chiffre pour une autre fourmi. En haut, une
-ligne dit qui on suit et son état (bloquée, chargée, intoxiquée). Si elle meurt, la
-caméra passe à une autre fourmi de l'équipe. Échap, F, les flèches ou le clic droit
-arrêtent le suivi.
-
-Le relief vient du même code que la version Blender (`rendu_3d/geometrie.py`). Le
-rendu utilise simplepbr : matériaux physiques, ombres douces du soleil et tonemap
-filmique. La construction prend quelques secondes sur les grandes cartes, puis la
-vue tourne autour de 50 images par seconde avec la fenêtre 2D.
-
-La fenêtre 3D ne calcule rien : à chaque image, la fenêtre pygame fait avancer la
-simulation, puis la 3D relit le même graphe et les mêmes fourmis. Tout ce qui se
-fait dans la fenêtre 2D (vitesse, pause, acide, mise en avant d'une équipe,
-nouvelles salles) se voit donc aussitôt en 3D.
+La fermer ne change pas la partie.
 
 | Commande dans la fenêtre 3D | Effet |
 |---|---|
-| clic gauche + glisser | tourner autour du terrain |
-| clic droit + glisser, flèches | se déplacer |
-| molette | zoomer |
+| Clic gauche + glisser | tourner autour du terrain |
+| Clic droit + glisser, flèches | se déplacer |
+| Molette | zoomer |
 | F | tout voir |
-| 1 à 5 | suivre une fourmi au hasard de cette équipe (encore : une autre) |
-| V | derrière la fourmi suivie, ou à travers ses yeux |
+| 1 à 5 | suivre une fourmi de cette équipe |
+| V | voir par les yeux de la fourmi suivie |
 | Échap | arrêter de suivre |
 | L | montrer ou cacher la légende |
+| S | montrer ou cacher les statistiques |
 
-La caméra ne saute jamais : tourner, zoomer, se déplacer, tout voir, commencer ou
-arrêter un suivi, tout glisse. Elle est tirée vers sa place par un ressort amorti
-(classe `Ressort` dans `ui_3d/vue.py`) : elle démarre et s'arrête en douceur, sans
-dépasser, et le mouvement est le même à 30 ou à 60 images par seconde. En suivi, la
-caméra rattrape vite la fourmi mais ne se remet que lentement dans son dos : un
-demi-tour de la fourmi devient un lent virage de la caméra.
+La légende et les statistiques ont un bouton **Fermer**. Quand un panneau est
+fermé, un bouton **Légende (L)** ou **Stats (S)** le rouvre.
 
-Fermer la fenêtre 3D (sa croix, ou D dans la fenêtre 2D) ne touche pas à la
-partie. Le choix est gardé quand on change de carte.
+Le bouton **Cartes** de la fenêtre 2D garde la même fenêtre 3D. Elle montre
+ensuite la carte choisie.
 
-## Les phéromones
+**Statistiques en 3D.** Le panneau donne la comparaison décrite plus bas. Les trois
+chemins sont dessinés sur le terrain. Les boutons changent le nid et la
+destination.
 
-Seules les **exploratrices** posent et lisent des phéromones. Les autres fourmis
-(pompiers, guerrières, voleuses) prennent leur chemin avec Dijkstra.
+**Suivre une fourmi.** La caméra se place derrière une fourmi prise au hasard.
+Retapez le même chiffre pour suivre une autre fourmi. Une ligne en haut donne son
+état. Si la fourmi meurt, la caméra passe à une autre.
 
-Chaque fois qu'une exploratrice s'engage dans un tunnel, elle y pose une odeur.
-Le type d'odeur dit ce qu'elle faisait :
+La caméra glisse d'une position à l'autre (classe `Ressort`, `ui_3d/vue.py`).
 
-| Type | Couleur | Posée par une exploratrice qui | Suivie par une exploratrice qui |
+**Vitesse d'affichage.** Elle dépend de la carte graphique. Avec une puce Intel
+intégrée, la fenêtre 2D descend vers 10 images par seconde quand la 3D est ouverte.
+Fermez la 3D pour retrouver une 2D fluide.
+
+La 3D montre en plus :
+
+- les phéromones comme une brume turquoise ou violette.
+- l'acide comme un nuage vert qui grossit avec le taux.
+- les fourmis intoxiquées avec un halo vert et des bulles.
+- les fourmis bloquées avec un panneau « ! » jaune.
+- les fourmis qui nagent dans les marécages.
+
+## Le rendu Blender
+
+Ce rendu est séparé de la fenêtre 2D. Il fait tourner sa propre partie, sans
+voleuses. Il est testé avec Blender 5.3 sous Linux.
+
+1. Installez Blender, une seule fois.
+
+   ```bash
+   flatpak install --user flathub org.blender.Blender
+   ```
+
+2. Depuis le dossier du projet, ouvrez Blender et construisez la fourmilière.
+
+   ```bash
+   flatpak run org.blender.Blender --python "$PWD/rendu_3d/blender_fourmiliere.py" -- --generer
+   ```
+
+3. Placez la souris sur la vue 3D et appuyez sur **N**.
+4. Ouvrez l'onglet **Fourmilière**.
+5. Cliquez sur **Lancer la simulation en direct**.
+
+Gardez `"$PWD/` dans la commande. Le Blender de Flathub ne démarre pas dans le
+dossier du projet.
+
+Pour voir une autre carte, choisissez son fichier dans le champ **Fichier**. Puis
+cliquez sur **Générer depuis le JSON**.
+
+Le détail est dans [rendu_3d/LISEZMOI.md](rendu_3d/LISEZMOI.md).
+
+## Les règles
+
+### Les équipes
+
+Chaque nid forme une équipe avec sa couleur. Les équipes partagent les salles de
+nourriture. Chaque équipe a ses propres phéromones. Une fourmi dépose la
+nourriture seulement dans son nid.
+
+### Les types de fourmis
+
+| Type | Poids | Allure en 2D | Travail |
 |---|---|---|---|
-| Déplacement | turquoise | cherche de la nourriture (« je cherche ») | rapporte de la nourriture sans retrouver son chemin |
-| Nourriture | violet | rapporte de la nourriture (« j'en rapporte ») | cherche de la nourriture |
+| Exploratrice | 1 | abdomen rayé, antennes à bouts dorés | rapporte la nourriture au nid |
+| Voleuse | 1,5 | tenue sombre, masque, sac sur le dos | vole la réserve des nids ennemis |
+| Guerrière | 2 | grosse tête, mandibules, glande verte | pose de l'acide près des nids ennemis |
+| Pompier | 3 | casque jaune, réservoir bleu | éteint l'acide |
 
-Une fourmi vide suit donc l'odeur violette : elle mène à la nourriture, puisque
-des fourmis chargées en sont revenues par là. Une fourmi chargée remonte d'abord
-son propre chemin jusqu'au nid (elle le retient en oubliant ses boucles). Si ce
-n'est plus possible, elle suit l'odeur turquoise, qui mène au nid.
+Le poids donne la place qu'une fourmi prend dans une salle. Le corps porte la
+couleur de l'équipe.
 
-À chaque salle, l'exploratrice prend le tunnel où l'odeur qu'elle cherche est la
-plus forte (sans faire demi-tour, sauf dans un cul-de-sac). Une fois sur dix, elle
-choisit au hasard : c'est ainsi qu'elle découvre de nouveaux chemins. Chaque
-équipe ne sent que ses propres odeurs.
+**Pompier.** Il va vers l'acide le plus proche et l'éteint, quelle que soit son
+origine. Si l'acide touche son nid, il y court d'abord. Sans acide, il patrouille.
 
-Une odeur perd la moitié de sa force en 10 secondes et disparaît sous 0,05. Un
-chemin que plus personne ne prend s'efface donc tout seul, et le chemin le plus
-emprunté, souvent le plus court, devient le plus fort. Dans un marécage, les
-fourmis marchent au hasard sans poser d'odeur.
+**Guerrière.** Elle attaque toutes les 5 à 20 secondes. Elle vise une salle proche
+d'un nid ennemi qu'elle peut atteindre. Si le chemin est fermé, elle patrouille et
+essaie plus tard.
 
-En 2D, chaque tunnel a deux traits : turquoise d'un côté, violet de l'autre, plus
-épais quand l'odeur est forte. En 3D, ce sont des traînées de brume de la même
-couleur, plus larges et plus denses quand l'odeur est forte.
+**Voleuse.** Elle prend une unité dans la réserve d'un nid ennemi. Elle la rapporte
+par le chemin le moins encombré.
 
-**Légende** : L (ou un clic sur l'encadré) montre ou cache la légende des
-couleurs, en bas à droite de la carte 2D et en haut à droite de la fenêtre 3D.
+**Fourmi bloquée.** Un « ! » jaune signale une fourmi sans passage. Un tunnel
+plein, l'acide, des fleurs, un cadavre ou un sens unique peuvent la bloquer.
 
-## Les équipes
+**Fourmi morte.** Son corps reste 30 secondes. Il garde sa place dans une salle.
+Dans un tunnel, il bloque le passage.
 
-Chaque nid forme une équipe avec sa couleur. Ajoutez un nid pour ajouter une
-équipe. Les équipes partagent la nourriture mais pas leurs phéromones. Une fourmi
-rapporte et mange seulement dans son propre nid.
+### La nourriture
 
-## Les types de fourmis
+Une salle de nourriture contient un nombre d'unités, écrit sous elle. Quand elle
+est vide, elle devient une salle normale.
 
-| Type | Poids | Son allure | Ce qu'elle fait |
+1. Une exploratrice vide prend une unité dans la salle.
+2. Elle rentre au nid et pose des phéromones violettes.
+3. Elle dépose l'unité dans la **réserve** du nid.
+
+La réserve compte la récolte. Elle ne nourrit pas les fourmis.
+
+### La faim
+
+Une fourmi a 300 points d'énergie. Chaque tunnel lui coûte sa longueur.
+
+Au nid, une fourmi mange toujours, et c'est gratuit. Ailleurs, elle mange
+seulement sous 90 points, quand elle arrive dans une salle :
+
+1. Si la salle contient de la nourriture, elle en mange une unité.
+2. Sinon, si elle porte une unité, elle la mange.
+
+Sous 90 points, les pompiers, les guerrières et les voleuses rentrent au nid.
+L'exploratrice ne rentre pas à cause de la faim. Si elle mange l'unité qu'elle
+porte, elle repart en chercher une.
+
+Une fourmi sans énergie meurt, sauf si elle peut manger dans la salle où elle arrive.
+
+### Les phéromones
+
+Seules les exploratrices posent et suivent des phéromones. Les autres fourmis
+calculent leur chemin.
+
+| Phéromone | Couleur | Posée par une exploratrice qui | Suivie par une exploratrice qui |
 |---|---|---|---|
-| Exploratrice | 1 | fine, abdomen rayé, longues antennes à bouts dorés | cherche la nourriture et la rapporte à la réserve du nid |
-| Voleuse | 1,5 | tenue sombre, masque de bandit, sac de butin sur le dos | vole la réserve des nids ennemis par le chemin le moins encombré |
-| Guerrière | 2 | grosse tête, mandibules en faucille, épines, glande à acide verte | pose de l'acide près des nids ennemis |
-| Pompier | 3 | casque jaune, réservoir d'eau bleu et tuyau | éteint l'acide partout dans le graphe ; accourt au nid si le nid est touché |
+| Déplacement | turquoise | cherche de la nourriture | rentre mais a perdu son chemin |
+| Nourriture | violet | rapporte de la nourriture | cherche de la nourriture |
 
-Le corps prend la couleur de l'équipe. Une fourmi chargée tient une graine verte
-(la voleuse la met dans son sac, qui gonfle). Une fourmi intoxiquée verdit et fait
-des bulles ; une morte devient grise, pattes repliées.
+Une exploratrice chargée remonte d'abord son propre chemin. Elle retient ce chemin
+sans les boucles.
 
-Une fourmi **bloquée** a un « ! » jaune qui sautille au-dessus d'elle : elle ne
-trouve aucun passage (tunnel plein, acide, fleurs, cadavre, sens unique) et attend.
+Une exploratrice chargée peut être enfermée entre deux salles, par exemple par
+l'acide. Elle attend alors qu'un passage s'ouvre.
 
-Une **morte** reste 30 secondes sur place avant de disparaître. Son corps garde sa
-place dans une salle, et dans un tunnel il **bloque le passage** : plus aucune
-fourmi n'y entre tant qu'il est là. Les autres recalculent leur chemin à la salle
-suivante et font le détour.
+Dans chaque salle, elle choisit le tunnel où la phéromone est la plus forte. Elle
+évite le demi-tour. Une fois sur dix, elle choisit au hasard pour découvrir
+d'autres chemins.
 
-Chaque fourmi est dessinée un peu plus grosse quand son poids augmente : 15 % de
-plus par unité de poids. Le poids compte aussi dans la place prise dans une salle.
+Une phéromone perd la moitié de sa force en 10 secondes. Sous 0,05, elle
+disparaît. La touche L affiche la légende des couleurs.
 
-Tant qu'elles n'ont pas d'attaque ou d'acide à traiter, les guerrières et les
-pompiers patrouillent au hasard sans faire demi-tour. La glande de la guerrière
-s'éteint après l'attaque.
+### L'acide
 
-**Alerte au nid** : dès qu'il y a de l'acide sur un nid, tous les pompiers de cette
-équipe laissent le reste et y vont par le plus court chemin.
+Pour en poser, cliquez sur **Acide**, puis sur une salle. Toutes les 5 secondes,
+le taux monte. Au-delà de 60 %, l'acide gagne les voisins. Il avance jusqu'à ce
+qu'un pompier l'éteigne.
 
-**Tout éteindre** : un pompier va vers l'acide le plus proche, où qu'il soit, et
-l'éteint, même l'acide posé par une équipière. Sans acide, il patrouille.
-Il ne meurt jamais de l'acide, seulement de faim.
+L'acide intoxique les fourmis. Une fourmi intoxiquée verdit et fait des bulles. Une
+dose trop forte la tue. Loin de l'acide, elle se remet lentement.
 
-Une guerrière attaque toutes les 5 à 20 secondes, si elle a assez d'énergie pour
-traverser le terrain. Elle ne vise que les salles près d'un nid ennemi qu'elle peut
-vraiment atteindre. Si aucune ne l'est (tunnels pleins, cadavres, fleurs), ou si
-son chemin se ferme en route, elle n'insiste pas : elle patrouille et retente à
-l'attaque suivante.
+L'exploratrice et la voleuse n'entrent pas au-delà de 70 %. La guerrière résiste
+mieux. Le pompier ne risque rien tant que son équipe joue.
 
-Sous chaque nid, **réserve** compte la nourriture rapportée. Les voleuses ennemies
-y prennent une unité à la fois.
+### Les marécages
 
-## La fin de la partie
+Un marécage a une capacité partagée par toutes les équipes. Elle est écrite
+au-dessus de lui. Dedans :
 
-1. Une équipe **perd** quand sa dernière exploratrice meurt : plus personne ne
-   nourrit le nid. Son nom est barré dans le panneau.
-2. Ses autres fourmis **abandonnent** et pâlissent. Elles errent au hasard, ne
-   mangent plus et s'épuisent : elles meurent en moins de 30 secondes. Les
-   guerrières n'attaquent plus, les voleuses ne volent plus, les pompiers
-   n'éteignent plus et perdent leur casque, leur réservoir et leur protection.
+- les fourmis marchent au hasard.
+- elles ne posent pas de phéromones.
+- les tunnels prennent deux fois plus de temps.
+- l'acide n'entre pas.
+
+Une exploratrice vide retient ses pas pour retrouver le nid. Une exploratrice
+chargée ne les retient pas, sinon elle retournerait dans le marécage.
+
+### Les fleurs
+
+Une salle ou un tunnel peut porter `"accessibilite": "FLEURI"`. Les guerrières n'y
+entrent pas. C'est l'équivalent du chemin PMR du sujet.
+
+Chaque nid doit garder un accès sans fleurs. Sinon, ses guerrières ne peuvent plus
+attaquer.
+
+### La fin de la partie
+
+1. Une équipe **perd** quand sa dernière exploratrice meurt.
+2. Ses autres fourmis abandonnent. Elles errent et meurent en moins de 30 secondes.
 3. Une équipe est **éliminée** quand sa dernière fourmi est morte.
-4. La simulation **s'arrête** quand il ne reste **qu'une seule équipe** en vie.
-5. Une fenêtre de **bilan** s'ouvre : durée, nourriture prise, lieux encore acides
-   puis, pour chaque équipe classée, ses fourmis en vie sur nées, ses mortes
-   (acide ou faim), sa nourriture (récoltée, volée, perdue, réserve), ses attaques
-   et les salles éteintes par ses pompiers.
+4. La partie s'arrête quand il reste une seule équipe en vie.
+5. La fenêtre de bilan s'ouvre.
 
-**Voir la carte** ferme le bilan sans rien effacer (B le rouvre). **Nouvelle
-partie** remet le terrain comme avant le lancement. Arrêter la simulation à la
-main montre aussi le bilan.
+Une fourmi qui abandonne ne travaille plus et ne mange plus. Un pompier perd alors
+sa protection contre l'acide.
 
-**Continuer avec …** (ou la touche C, ou le bouton Continuer du panneau) relance la
-partie : la dernière équipe joue seule jusqu'à la mort de sa dernière fourmi, puis
-un nouveau bilan s'ouvre. Seuls l'acide et la faim peuvent encore la tuer : elle
-peut tenir longtemps, et **Arrêter** reste possible à tout moment. Sur une carte à
-un seul nid, la partie va directement jusqu'à la mort de l'équipe.
+Le bilan donne la durée, les fourmis, les morts, la nourriture, les attaques et les
+extinctions. **Voir la carte** ferme le bilan. **Nouvelle partie** remet le terrain
+comme au départ.
 
-Une équipe lancée sans exploratrice ne peut pas perdre.
+**Continuer** (touche C) laisse la dernière équipe jouer seule. Sur une carte à un
+seul nid, la partie va directement jusqu'à la mort de l'équipe. Une équipe lancée
+sans exploratrice ne peut pas perdre.
 
-## Les presets
-
-Chaque carte propose des effectifs par nid, déjà remplis dans les compteurs. Ils
-viennent de tests : environ 900 parties jouées sans affichage, en essayant toutes
-les combinaisons d'une grille (exploratrices, pompiers, guerrières, voleuses),
-puis les 8 meilleures de chaque carte rejouées 8 fois.
-
-Une partie est jugée intéressante si elle se termine (une équipe éliminée), dure
-une dizaine de minutes simulées, a des morts par l'acide, des attaques régulières,
-des vols, récolte la nourriture et si les fourmis apprennent leurs chemins
-(efficacité). Trop de fourmis enlève un peu de points : l'affichage ralentit.
-
-| Carte | Exploratrices | Pompiers | Guerrières | Voleuses | Durée moyenne |
-|---|---|---|---|---|---|
-| Les trois royaumes | 25 | 4 | 8 | 4 | 19 min simulées, toujours finie |
-| Le grand terrain | 25 | 2 | 8 | 4 | 9 min simulées, toujours finie |
-| Petit exemple | 8 | 1 | 0 | 0 | ne finit pas : une seule équipe, nid tout proche |
-
-Ce que les tests montrent :
-- beaucoup de guerrières (6 à 8 par nid) : comme les pompiers éteignent tout,
-  il faut beaucoup d'attaques pour que l'acide tue ;
-- 2 pompiers suffisent sur deux équipes, 4 sur trois équipes (plus d'acide) ;
-  avec 1 seul pompier, l'acide gagne trop vite ;
-- 18 à 25 exploratrices : moins, la récolte est lente ; plus, la nourriture
-  s'épuise vite et la partie finit trop tôt ;
-- 2 à 4 voleuses rendent les réserves vivantes sans tout piller.
-
-Soit environ 6 exploratrices pour 2 guerrières, 1 voleuse et ½ à 1 pompier.
-Avec vitesse x5, une partie des trois royaumes dure environ 4 minutes.
-
-## Mettre une équipe en avant
-
-Cliquez sur une équipe dans la partie **ÉQUIPES** du panneau (ou tapez son
-numéro). Sa case se coche et les fourmis et phéromones des autres équipes
-deviennent presque transparentes. Cochez une deuxième équipe : elle devient nette
-aussi, la première le reste. Décochez toutes les équipes : tout redevient net.
-
-## Les statistiques des chemins
-
-Le bouton **Statistiques** (ou S) répond à une question : **les fourmis
-trouvent-elles le bon chemin ?** Tout est compté en **étapes** : une étape, c'est
-un tunnel traversé. On compte les étapes de chaque exploratrice, du nid jusqu'à la
-nourriture (détours compris), et on les compare au chemin qui en demande le moins.
-
-Choisissez une équipe (onglets en haut), puis une source à gauche (clic ou ↑ ↓).
-Chaque source montre son nombre d'allers, ses étapes en moyenne et une note
-d'efficacité, du rouge (beaucoup de détours) au vert.
-
-À droite, pour la source choisie :
-
-| Partie | Ce qu'elle montre |
-|---|---|
-| Étapes des fourmis | moyenne des 20 derniers allers, détours compris |
-| Le moins possible | le chemin avec le moins de tunnels (parcours en largeur) |
-| Efficacité | le moins possible ÷ étapes des fourmis ; 100 % = aucune étape de trop |
-| Allers mesurés | le nombre d'allers et le meilleur |
-| La phrase | « une exploratrice fait 1,8 étape de trop par aller », en clair |
-| Les barres | combien d'étapes pour chaque méthode : fourmis (avec et sans les boucles), piste de phéromones, moins d'étapes, plus court en distance (Dijkstra), arbre minimal (Kruskal), moins encombré |
-| La courbe | les étapes de chaque aller, du premier au dernier, avec une moyenne sur 10 allers et le minimum en pointillés : on voit les fourmis apprendre |
-
-Les longueurs restent écrites en petit à côté des barres. Les allers très longs
-sont posés en haut de la courbe avec une flèche pour ne pas l'écraser.
-**Voir sur la carte** dessine les chemins sur le terrain, avec leur légende.
-
-Le quadrillage des « trois royaumes » est fait pour ça : beaucoup de chemins
-de même longueur mènent au grand grenier, et les phéromones en choisissent un.
-Kruskal y est souvent bien plus long que le plus court chemin : l'arbre minimal
-relie toutes les salles au moindre coût, pas le nid à la nourriture.
-
-## Les trois chemins
+## Les chemins
 
 | Chemin | Qui | Coût d'un tunnel |
 |---|---|---|
-| Le plus court | pompiers, guerrières, retour au nid | longueur |
+| Le plus court | pompiers, guerrières | longueur |
 | Le moins encombré | voleuses | longueur × (1 + 3 × (occupation du tunnel + occupation de la salle)) |
-| Accessible | guerrières | longueur, sans les salles et tunnels fleuris |
 
-Pour les statistiques, un quatrième calcul compte chaque tunnel pour 1 : le chemin
-avec le moins d'étapes (un parcours en largeur, fait par le même Dijkstra).
+Les deux utilisent Dijkstra (`deplacementDijkstra`, `model/fourmis.py`), en
+O((N + A) log N). Le programme refait le calcul dans chaque salle. Les guerrières
+évitent aussi les fleurs.
 
-Les trois utilisent Dijkstra (`deplacementDijkstra` dans `model/fourmis.py`), en
-O((N + A) log N). Le calcul est refait à chaque salle, donc un lieu qui se remplit
-ou devient trop acide est évité tout de suite.
+## Les statistiques
 
-## Les zones fleuries
+Le bouton **Statistiques** (touche S) répond à une question : les fourmis
+trouvent-elles le bon chemin ? L'écran a trois onglets.
 
-Une salle ou un tunnel avec `"accessibilite": "FLEURI"` est couvert de fleurs. Les
-guerrières n'y entrent pas : elles piétineraient les fleurs. Les autres fourmis
-y passent normalement. C'est l'équivalent du chemin PMR du sujet.
+### Onglet Comparaison
 
-Les fleurs ne doivent jamais couper un nid du reste du terrain : chaque nid garde
-un accès sans fleurs, sinon ses guerrières ne pourraient plus attaquer.
+Il compare trois méthodes pour aller d'un nid à une salle. Il fonctionne avant le
+lancement et pendant la partie.
 
-## Les marécages
+1. Choisissez le nid de départ.
+2. Choisissez une destination : une salle de nourriture, ou **Salle lointaine au hasard**.
+3. Attendez la fin de l'essai des fourmis. Il dure quelques secondes.
 
-Un marécage relie plusieurs camps. Toutes les équipes partagent sa capacité,
-affichée au-dessus de lui (le grand marais du Sud des trois royaumes accepte 20
-fourmis, les petits marécages 8). Dedans, les fourmis marchent au hasard, sans poser de phéromone, et
-traversent les tunnels deux fois moins vite. L'acide n'y entre jamais.
+| Méthode | Comment elle trouve le chemin |
+|---|---|
+| Fourmis + phéromones | 25 exploratrices cherchent sur une copie du terrain, sans acide ni faim |
+| Dijkstra : plus court | elle connaît toute la carte et additionne les longueurs |
+| Dijkstra : moins encombré | elle ajoute le coût de la foule |
 
-## La nourriture et la faim
+| Ligne du tableau | Sens |
+|---|---|
+| Longueur, tunnels, occupation | la qualité du chemin trouvé |
+| Temps de calcul mesuré | le temps pris sur votre ordinateur |
+| Complexité | O(T × d) pour les fourmis, O((N + A) log N) pour Dijkstra |
+| Avec les chiffres | la formule remplie avec les valeurs de la carte |
+| Opérations | le résultat de ce calcul |
 
-**Les sources.** Une source contient un nombre d'unités, écrit sous elle ; l'arc vert
-autour d'elle montre ce qui reste (en 3D, son tas de graines fond). Une source vide
-devient une salle normale.
+N est le nombre de salles. A est le nombre de tunnels. T est le nombre de pas de
+toutes les fourmis. d est le nombre moyen de tunnels regardés à chaque pas. Le
+logarithme est en base 2.
 
-**Le trajet d'une unité.**
-1. Une exploratrice vide arrive à une source : elle prend une unité (une graine verte
-   apparaît sur elle) et la source baisse d'une unité.
-2. Elle rentre à son nid, en remontant son chemin ou en suivant l'odeur turquoise.
-   Elle pose de l'odeur violette tout le long : les autres trouveront la source.
-3. Au nid, l'unité rejoint la **réserve** de l'équipe (écrite sous le nid).
-4. Les **voleuses** ennemies viennent prendre la réserve, une unité à la fois, et la
-   rapportent dans leur propre réserve.
+La complexité donne un ordre de grandeur. Elle n'est pas un compte exact.
 
-La réserve sert à compter qui récolte le mieux (et à être pillée). Elle ne nourrit
-pas les fourmis : manger au nid est gratuit.
+L'essai des fourmis s'arrête après 150 arrivées, ou après 600 secondes simulées.
+Leur chemin est le plus pris lors des 30 dernières arrivées, sans les boucles.
 
-**La faim.** Une fourmi a 300 points d'énergie. Chaque tunnel lui coûte autant que
-sa longueur, retirés quand elle s'y engage. Sous 90 points, elle a faim :
-- à son nid, elle mange toujours et repart pleine ;
-- à une source, elle mange une unité de la source ;
-- ailleurs, si elle porte une graine, elle la mange (l'unité est perdue pour le nid).
+### Onglet Cette carte
 
-À 0 ou moins, elle meurt de faim en arrivant dans la salle suivante, sauf si elle
-peut y manger (son nid, une source, ou la graine qu'elle porte). Une fourmi dont
-l'équipe a perdu ne mange plus et s'épuise en 30 secondes, où qu'elle soit.
+Il répète 7 fois l'essai de la carte ouverte et donne les valeurs médianes.
 
-## L'acide
+1. Choisissez le nid de départ et la destination.
+2. Attendez la fin du calcul. Il dure moins d'une minute.
 
-Cliquez sur **Poser de l'acide** puis sur un noeud, avant ou pendant la simulation.
-Toutes les 5 secondes de simulation, le taux monte. Au-delà de 60 %, l'acide
-gagne les voisins. Il avance ainsi de noeud en noeud jusqu'à ce qu'un pompier
-l'éteigne.
+Le calcul se met en pause quand vous quittez l'onglet. Il recommence si vous
+changez le départ, la destination ou la carte. Les chiffres changent un peu d'une
+fois à l'autre, car les fourmis marchent en partie au hasard.
 
-Une exploratrice n'entre plus là où le taux dépasse 70 %. En dessous, l'acide
-l'intoxique peu à peu. Une fourmi intoxiquée vire au vert avec des bulles. Elle
-meurt quand la dose est trop forte. Loin de l'acide, elle se remet lentement.
-La guerrière résiste mieux et le pompier ne risque rien.
+| Colonne | Sens |
+|---|---|
+| Dijkstra | (N + A) × log2 N |
+| Fourmis : 1re arrivée | T × d jusqu'à la première fourmi arrivée |
+| Fourmis : essai entier | T × d pour tout l'essai |
+| Rapport | essai entier ÷ Dijkstra |
+| Chemin en plus | la longueur en trop du chemin des fourmis |
+| Arrivées | le nombre d'arrivées pendant l'essai |
+
+### Onglet Allers de la partie
+
+Il mesure les trajets de la partie en cours. Une étape est un tunnel traversé.
+
+1. Lancez la simulation.
+2. Choisissez une équipe en haut.
+3. Choisissez une salle de nourriture à gauche, avec la souris ou les flèches haut et bas.
+
+| Partie | Ce qu'elle montre |
+|---|---|
+| Étapes des fourmis | la moyenne des 20 derniers allers, détours compris |
+| Le moins possible | le chemin avec le moins de tunnels |
+| Efficacité | le moins possible ÷ les étapes des fourmis |
+| Allers mesurés | le nombre d'allers et le meilleur |
+| Barres | les étapes de chaque méthode : fourmis, phéromones, parcours en largeur, Dijkstra, Kruskal, moins encombré |
+| Courbe | les étapes de chaque aller, pour voir les fourmis apprendre |
+
+**Voir sur la carte** dessine les chemins sur le terrain.
+
+Sur la carte des trois royaumes, beaucoup de chemins de même longueur mènent au
+grand grenier. Les phéromones en choisissent un.
+
+## Les effectifs conseillés
+
+Ces effectifs viennent d'environ 900 parties jouées sans affichage. Les huit
+meilleures combinaisons de chaque carte ont été rejouées huit fois.
+
+| Carte | Exploratrices | Pompiers | Guerrières | Voleuses | Durée moyenne simulée |
+|---|---|---|---|---|---|
+| Les trois royaumes | 25 | 4 | 8 | 4 | 19 min |
+| Le grand terrain | 25 | 2 | 8 | 4 | 9 min |
+| Petit exemple | 8 | 1 | 0 | 0 | la partie ne finit pas |
+
+Ces tests ont été faits avant les corrections des allers-retours.
+
+Les tests montrent que :
+
+- il faut 6 à 8 guerrières par nid pour que l'acide tue.
+- 2 pompiers suffisent à deux équipes, 4 à trois équipes.
+- il faut 18 à 25 exploratrices.
+- 2 à 4 voleuses suffisent.
 
 ## Les fichiers
 
 ```
-main.py                           ouvre la fenêtre
+main.py                           point de départ
 test_chargement.py                teste la lecture du JSON
-data/graphe_trois_royaumes.json   la grande carte à trois équipes
-data/graphe_grand.json            la carte à deux équipes
-data/graphe_exemple.json          un petit graphe utilisé par le test
-model/                            les noeuds, les arêtes et le graphe
+data/                             les trois cartes
+model/                            les salles, les tunnels et le graphe
 model/fourmis.py                  ce que toutes les fourmis savent faire
 model/exploratrice.py             la fourmi qui rapporte la nourriture
 model/pompier.py                  la fourmi qui éteint l'acide
-model/guerriere.py                la fourmi qui pose de l'acide
-model/voleuse.py                  la fourmi qui vole les réserves ennemies
-model/marecage.py                 la zone partagée au milieu du terrain
-model/statistiques.py             les chiffres d'une équipe et les allers des exploratrices
-simulation/moteur_simulation.py   fait avancer les fourmis et repère la fin de partie
-simulation/bilan.py               le bilan de fin, classé par équipe
-simulation/analyse_chemins.py     Dijkstra, Kruskal, piste de phéromones : les comparaisons
-ui_pygame/lanceur.py              ouvre la fenêtre et enchaîne l'accueil et les cartes
-ui_pygame/accueil.py              l'écran de choix de la carte
-ui_pygame/application.py          la fenêtre d'une carte : panneau, carte, souris, clavier
-ui_pygame/ecran_stats.py          l'écran de statistiques et le dessin des chemins
-ui_pygame/legende.py              la légende des couleurs de la carte (touche L)
-ui_pygame/sprites.py              le dessin des quatre styles de fourmis
-ui_pygame/decor.py                galeries, salles, nids, fleurs, pontons
-ui_pygame/effets.py               eau, phéromones, acide, nourriture, réserves
-ui_pygame/widgets.py              boutons, compteurs et curseur
-ui_pygame/fenetre_bilan.py        la fenêtre de bilan de fin
-ui_3d/vue.py                      la fenêtre 3D (Panda3D) : lumière, caméra, fourmis, acide, phéromones
-ui_3d/diorama.py                  le décor façon Blender : sable, boîte en bois, rochers, herbe, champignons...
-ui_3d/maillages.py                maillages numpy envoyés à Panda3D (sphères, tubes, copies en série)
-ui_3d/brume.py                    la brume (phéromones, acide, halos, bulles) : un petit shader GLSL
-ui_3d/fourmis_3d.py               les quatre styles de fourmis en 3D et leurs 8 positions de pattes
-ui_3d/formes.py                   sphère, cylindre, cône, boîte, disque, bande faits à la main
-ui/                               l'ancienne fenêtre tkinter (python main.py --tk)
-```
-
-## Tester
-
-```bash
-python test_chargement.py
+model/guerriere.py                la fourmi qui pose l'acide
+model/voleuse.py                  la fourmi qui vole les réserves
+model/marecage.py                 la zone de marécage
+model/statistiques.py             les chiffres d'une équipe
+simulation/moteur_simulation.py   fait avancer la partie
+simulation/bilan.py               le bilan de fin
+simulation/analyse_chemins.py     les comparaisons de chemins
+simulation/duel.py                fourmis contre Dijkstra
+simulation/etude_carte.py         l'essai répété sur la carte ouverte
+ui_pygame/lanceur.py              ouvre la fenêtre 2D
+ui_pygame/accueil.py              le choix de la carte
+ui_pygame/application.py          le panneau, la carte, la souris et le clavier
+ui_pygame/ecran_stats.py          l'écran de statistiques
+ui_pygame/onglet_duel.py          l'onglet Comparaison
+ui_pygame/onglet_carte.py         l'onglet Cette carte
+ui_pygame/legende.py              la légende
+ui_pygame/sprites.py              le dessin des fourmis
+ui_pygame/decor.py                les tunnels, salles, nids, fleurs et pontons
+ui_pygame/effets.py               l'eau, les phéromones, l'acide et la nourriture
+ui_pygame/widgets.py              les boutons et les compteurs
+ui_pygame/fenetre_bilan.py        la fenêtre de bilan
+ui_3d/vue.py                      la fenêtre 3D
+ui_3d/diorama.py                  le décor 3D
+ui_3d/maillages.py                les formes envoyées à Panda3D
+ui_3d/formes.py                   les formes de base
+ui_3d/brume.py                    la brume, avec un shader GLSL
+ui_3d/fourmis_3d.py               les fourmis en 3D
+ui_3d/panneau_stats.py            les statistiques dans la vue 3D
+rendu_3d/                         le rendu Blender et le calcul du relief
 ```
 
 ## Les limites
 
-Les ajouts faits dans la fenêtre ne sont pas sauvegardés.
-Une fourmi reste bloquée sur un noeud sans arête de sortie (elle affiche alors son « ! »).
+Le programme ne sauvegarde pas les modifications du terrain.
+Une fourmi reste bloquée dans une salle sans tunnel de sortie.

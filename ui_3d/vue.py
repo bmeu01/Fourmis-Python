@@ -13,15 +13,18 @@ Commandes dans la fenêtre 3D :
 - clic droit + glisser, ou flèches : se déplacer ;
 - molette : zoomer ;  F : tout voir ;
 - 1 à 5 : suivre une fourmi au hasard de cette équipe (encore : une autre) ;
-  V : derrière elle ou à travers ses yeux ;  Échap : arrêter de la suivre.
+  V : derrière elle ou à travers ses yeux ;  Échap : arrêter de la suivre ;
+- L : la légende ;  S : les statistiques (ou leurs boutons à l'écran).
 """
 
 import math
 import random
 
 import numpy as np
+from direct.gui import DirectGuiGlobals as DGG
+from direct.gui.DirectFrame import DirectFrame
 from panda3d.core import (AmbientLight, DirectionalLight, KeyboardButton, MouseButton, Point2, Point3, TextNode, Vec3,
-                          TransparencyAttrib, WindowProperties, loadPrcFileData)
+                          WindowProperties, loadPrcFileData)
 
 from model.arete import Arete
 from model.enums import GameState, TypePheromone
@@ -32,6 +35,7 @@ from ui_3d import brume as B
 from ui_3d import maillages as M
 from ui_3d.diorama import GRAINES, Diorama, boite_englobante
 from ui_3d.fourmis_3d import Fourmi3D, MemoireModeles
+from ui_3d.panneau_stats import PanneauStats, bouton
 from ui_pygame import couleurs as C
 from ui_pygame.decor import couleur_equipe
 
@@ -52,8 +56,9 @@ ACIDE_FAIBLE = np.array((0.9, 1.5, 0.22))  # vert-jaune pâle, au début
 ACIDE_FORT = np.array((0.3, 1.9, 0.04))  # vert franc, quand l'acide est fort
 BULLE = (1.1, 1.6, 0.6)
 SEUIL_INTOXICATION = 0.15  # comme les bulles de la 2D
+ECHELLE_LEGENDE = 0.75
 AIDE = ("Clic gauche + glisser : tourner     Clic droit + glisser / flèches : se déplacer     Molette : zoom     "
-        "F : tout voir     1 à 5 : suivre une fourmi de l'équipe     L : légende")
+        "F : tout voir     1 à 5 : suivre une fourmi     L : légende     S : stats")
 # La légende : (couleur de la pastille ou None pour une note, texte) ; None seul = titre de partie
 LEGENDE = (
     (None, "PHÉROMONES : la brume dans les galeries"),
@@ -62,7 +67,7 @@ LEGENDE = (
     ("note", "brume large et dense = odeur forte"),
     ("note", "chaque équipe ne sent que ses propres odeurs"),
     (None, "NOURRITURE"),
-    (C.GRAINE, "tas de graines : une source, il fond quand elle se vide"),
+    (C.GRAINE, "tas de graines : de la nourriture, il fond"),
     (C.GRAINE_FONCE, "graine sur le dos : la fourmi en rapporte une"),
     (None, "DANGERS"),
     (C.VERT_ACIDE, "nuage vert : acide, il se répand et grossit"),
@@ -189,6 +194,8 @@ class Vue3D:
         self.base.accept("v", self._changer_vue_suivi)
         self.base.accept("escape", self.arreter_suivi)
         self.base.accept("l", self._basculer_legende)
+        self.base.accept("s", self._basculer_stats)
+        self.evenements.append("s")
         for equipe in range(5):
             self.base.accept(str(equipe + 1), self.suivre_equipe, [equipe])
             self.evenements.append(str(equipe + 1))
@@ -217,6 +224,7 @@ class Vue3D:
         self.etiquettes = []
         self._eclairer()
         self._creer_textes(nom)
+        self.stats = PanneauStats(self)
         self.construire()
         self.cadrer()
 
@@ -228,7 +236,8 @@ class Vue3D:
     def fermer(self):
         for evenement in self.evenements:
             self.base.ignore(evenement)
-        for texte in self.textes:
+        self.stats.detruire()
+        for texte in (*self.textes, *self.widgets_legende):
             texte.destroy()
         self.legende.removeNode()
         self._effacer_etiquettes()
@@ -241,7 +250,30 @@ class Vue3D:
         fermer_pipeline()
         if self.base.win is not None:
             self.base.closeWindow(self.base.win)
+            self.base.graphicsEngine.renderFrame()  # sans cela la fenêtre peut rester à l'écran
         self.fermee = True
+
+    def changer_de_carte(self, app):
+        """Montre la carte de "app" dans la même fenêtre, sans la fermer."""
+        self.app = app
+        nom = app.infos.get("nom", "carte")
+        proprietes = WindowProperties()
+        proprietes.setTitle(f"Fourmilière 3D : {nom}")
+        self.base.win.requestProperties(proprietes)
+        self.titre.setText(f"Fourmilière 3D : {nom}")
+        self.suivie = None
+        self.texte_suivi.setText("")
+        self.vue = None  # la caméra se place d'emblée sur la nouvelle carte
+        self.champ = Ressort(CHAMP_LIBRE, TEMPS_LIBRE * 2)
+        self.souris_avant = None
+        self.attente_construction = 0.0
+        self.construire()
+        self.cadrer()
+
+    def patienter(self):
+        """Pendant le choix d'une carte : la fenêtre reste ouverte et répond."""
+        self.etat.setText("Choisissez une carte dans la fenêtre 2D")
+        self.base.taskMgr.step()
 
     def _eclairer(self):
         """Comme dans Blender : un soleil chaud et rasant qui fait des ombres, un ciel bleuté et l'atelier."""
@@ -298,18 +330,20 @@ class Vue3D:
 
         self.legende = self.base.a2dTopRight.attachNewNode("legende")
         self.legende.setBin("gui-popup", 0)  # par-dessus les noms des salles et des nids
+        self.legende.setScale(ECHELLE_LEGENDE)
         largeur, pas, taille = 1.02, 0.052, 0.036
         hauteur = 0.12 + pas * len(LEGENDE)
         gauche = -largeur - 0.04
-        fond = CardMaker("fond")
-        fond.setFrame(gauche, -0.04, -0.04 - hauteur, -0.04)
-        carte = self.legende.attachNewNode(fond.generate())
-        carte.setColor(0.08, 0.055, 0.04, 0.82)
-        carte.setTransparency(TransparencyAttrib.MAlpha)
+        # state=NORMAL : glisser sur la légende ne tourne pas la caméra
+        fond = DirectFrame(parent=self.legende, frameSize=(gauche, -0.04, -0.04 - hauteur, -0.04),
+                           frameColor=(0.08, 0.055, 0.04, 0.82), state=DGG.NORMAL)
+        fermer = bouton(self.legende, "Fermer (L)", -0.19, -0.105, self._basculer_legende, 0.25, 0.034)
+        self.btn_legende = bouton(self.base.a2dTopRight, "Légende (L)", -0.19, -0.11, self._basculer_legende)
+        self.btn_legende.setBin("gui-popup", 0)
+        self.btn_legende.hide()
+        self.widgets_legende = [fond, fermer, self.btn_legende]
         OnscreenText(text="Légende", parent=self.legende, pos=(gauche + 0.04, -0.11), scale=0.05,
                      fg=(1, 0.84, 0, 1), **commun)
-        OnscreenText(text="L : cacher", parent=self.legende, pos=(-0.08, -0.105), scale=0.032,
-                     fg=(0.7, 0.63, 0.53, 1), **{**commun, "align": TextNode.ARight})
         y = -0.12
         for couleur, texte in LEGENDE:
             y -= pas
@@ -330,8 +364,17 @@ class Vue3D:
     def _basculer_legende(self):
         if self.legende.isHidden():
             self.legende.show()
+            self.btn_legende.hide()
         else:
             self.legende.hide()
+            self.btn_legende.show()
+
+    def _basculer_stats(self):
+        self.stats.basculer()
+
+    @property
+    def stats_ouvertes(self):
+        return self.stats.ouvert
 
     # ---------- La caméra ----------
 
@@ -401,7 +444,7 @@ class Vue3D:
 
     def _commandes(self, duree):
         souris = self.base.mouseWatcherNode
-        if souris.hasMouse():
+        if souris.hasMouse() and not souris.isOverRegion():  # pas sur un panneau
             position = (souris.getMouseX(), souris.getMouseY())
             gauche = souris.isButtonDown(MouseButton.one())
             droit = souris.isButtonDown(MouseButton.three())
@@ -576,6 +619,7 @@ class Vue3D:
         """Construit toute la scène. Refait quand la carte change (édition dans la fenêtre 2D)."""
         if self.racine is not None:
             self.racine.removeNode()
+        self.stats.effacer_chemins()
         self._effacer_etiquettes()
         self.fourmis.clear()
         self.signature = self._signature()
@@ -757,6 +801,7 @@ class Vue3D:
             self._mettre_a_jour_pheromones()
             self._mettre_a_jour_textes()
             self._ecrire_suivi()
+            self.stats.mettre_a_jour()
         for zone, eau in self.diorama.eaux:
             # Bleue quand le marécage est vide, olive presque plein, brun-rouge plein : comme en 2D
             teinte = C.couleur_eau(zone.taux_remplissage())
@@ -770,6 +815,7 @@ class Vue3D:
                     tas[0].removeNode()
                 tas[:] = [self._tas_de_graines(noeud, nombre), nombre]
         self._placer_etiquettes()
+        self.stats.placer_nom()
         self.base.taskMgr.step()
 
     def _position(self, fourmi, numero):

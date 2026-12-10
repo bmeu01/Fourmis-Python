@@ -456,7 +456,7 @@ def construire_eclairage(dispo, relief, col, prairie=False):
     cam_donnees.dof.aperture_fstop = 1.0  # flou devant et derrière : l'effet « maquette » d'un monde miniature
     cam_donnees.clip_end = 400
 
-    # Caméra de dessus : la même vue que l'éditeur tkinter
+    # Caméra de dessus : la même vue que la fenêtre 2D
     dessus_donnees = bpy.data.cameras.new(PREFIXE + "Camera_dessus")
     dessus_donnees.type = "ORTHO"
     dessus_donnees.ortho_scale = max(largeur, hauteur * 16 / 9) * 1.04

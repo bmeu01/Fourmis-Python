@@ -1,7 +1,6 @@
 """Écrit un graphe du projet dans un fichier JSON lisible par model/chargement.py.
 
-Ce module n'utilise ni Blender ni tkinter : l'éditeur tkinter et Blender s'en
-servent tous les deux.
+Ce module n'utilise pas Blender : on peut le tester avec le Python habituel.
 """
 
 import json

@@ -79,7 +79,7 @@ class Exploratrice(Fourmis):
     def prendreArete(self, graph):
         """Choisit une arête, y pose une phéromone puis s'y engage."""
         aretes = self.aretesPraticables()
-        if not aretes:
+        if not aretes or (self.a_nourriture and self.enfermee(aretes)):
             self.bloquee = True
             return  # aucune sortie : la fourmi attend sur le noeud
 
@@ -99,13 +99,35 @@ class Exploratrice(Fourmis):
 
         self.sEngager(destination)
 
+    def enfermee(self, aretes):
+        """Dit si la fourmi est enfermée entre deux salles.
+
+        C'est le cas quand un seul tunnel est praticable et que la salle au bout
+        n'a pas d'autre sortie. Chargée, la fourmi attend alors qu'un passage
+        s'ouvre, au lieu de faire des allers-retours et de manger sa charge.
+        """
+        if len(aretes) != 1:
+            return False
+        autre = aretes[0].get_autre_noeud(self.position)
+        if autre is self.nid or autre.zone is not None:
+            return False
+        return not any(
+            a is not aretes[0]
+            and a.estAccessible(self)
+            and a.get_autre_noeud(autre).estAccessible(self)
+            for a in autre.aretes
+        )
+
     def marcherAuHasard(self):
-        """Comme toutes les fourmis, mais elle retient son chemin pour rentrer."""
+        """Comme toutes les fourmis, mais à vide elle retient son chemin pour rentrer."""
         aretes = self.aretesPraticables()
         if aretes:
             destination = random.choice(aretes)
-            # oublierBoucle() effacera les allers-retours à l'arrivée
-            self.chemin.append((self.position, destination))
+            # Chargée, elle ne note rien : sinon, à la sortie du marécage, elle
+            # remonterait son dernier pas et y retournerait
+            if not self.a_nourriture:
+                # oublierBoucle() effacera les allers-retours à l'arrivée
+                self.chemin.append((self.position, destination))
             self.sEngager(destination)
         else:
             self.bloquee = True

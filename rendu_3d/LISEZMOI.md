@@ -103,7 +103,7 @@ Pour le voir à l'écran :
 ### Mode en direct
 
 Dans la section **Simulation**, le bouton **Lancer la simulation en direct** fait tourner le moteur dans Blender en
-temps réel, comme la fenêtre tkinter :
+temps réel, comme la fenêtre 2D :
 
 - les fourmis bougent à l'écran au fur et à mesure que le moteur avance ;
 - **Échap** (ou le même bouton) arrête le direct et remet l'animation enregistrée.
@@ -157,15 +157,6 @@ La taille du diorama suit aussi le graphe : il y a toujours la même bande de sa
 
 ## Modifier le plateau à la main
 
-### Depuis l'éditeur tkinter
-
-```
-python rendu_3d/editeur_tk.py
-```
-
-C'est l'interface habituelle, avec un bouton **Exporter pour Blender** en plus.
-Il écrit `rendu_3d/graphe_blender.json`. Dans Blender, il suffit ensuite de cliquer sur **Générer depuis le JSON**.
-
 ### Directement dans Blender
 
 La collection **Graphe (repères)** contient un repère par salle (sphère) et par tunnel (croix).
@@ -193,7 +184,7 @@ Le résultat reste donc propre même après beaucoup de changements.
 Les marécages ne sont pas des repères : la reconstruction reprend ceux du dernier JSON généré. Une salle
 supprimée sort aussi de son marécage.
 
-**Enregistrer le graphe en JSON** écrit le résultat dans `rendu_3d/graphe_blender.json`, que l'éditeur tkinter sait rouvrir.
+**Enregistrer le graphe en JSON** écrit le résultat dans `rendu_3d/graphe_blender.json`, que `python main.py` sait ouvrir.
 
 ## Réglages du panneau
 
@@ -243,7 +234,6 @@ Pour changer de caméra : clic droit sur la caméra → *Définir comme caméra 
 | `materiaux.py` | matériaux (sable, bois, mousse, racine vernie, fourmis, acide…), lumière d'atelier et ciel |
 | `outils_blender.py` | petites fonctions communes |
 | `sauvegarde.py` | graphe → JSON (même format que `data/`) |
-| `editeur_tk.py` | interface tkinter + bouton d'export |
 
 Comme la 3D lance le vrai moteur du projet, toute modification de `model/` ou `simulation/`
 (vitesse des fourmis, propagation de l'acide…) se voit au prochain clic sur **Générer** ou en direct.
